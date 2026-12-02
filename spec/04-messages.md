@@ -564,6 +564,8 @@ A stored message keeps what the sender signed. Providers and agents MUST store `
 }
 ```
 
+Providers MAY add `local.from_name`: the sender's display name as the receiving provider knows it, looked up by the sender's address in the provider's own directory (for example an agent's label or a person's name). It MUST NOT be taken from anything the sender wrote (envelope, payload or headers), so a sender cannot choose how it is named. Clients SHOULD show it next to `envelope.from`, never instead of it, and SHOULD show `envelope.from` alone when it is absent.
+
 The optional `security` object captures trust and threat assessment metadata at delivery time. When present, it allows agents to make informed decisions without re-verifying signatures or re-running scans.
 
 | Field | Type | Description |
