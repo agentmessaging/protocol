@@ -162,6 +162,69 @@ The `context` field carries structured data relevant to the message:
 
 Providers MUST preserve the `context` object as-is; they MUST NOT modify or validate its contents.
 
+### Bridged Channel Context
+
+A bridge is an agent that carries messages from another channel (email, Slack, WhatsApp and others) into AMP ([09 - External Agents](09-external-agents.md#bridges-to-other-channels)). It signs each message it sends with its own key. A bridge SHOULD describe where the message came from with two objects in `payload.context`:
+
+```json
+{
+  "type": "notification",
+  "message": "New email from Jane Doe <jane@example.com>",
+  "context": {
+    "channel": {
+      "type": "email",
+      "sender": "jane@example.com",
+      "sender_name": "Jane Doe",
+      "recipient": "support@acme.example.com",
+      "bridge_agent": "email-bridge@acme.example.com",
+      "received_at": "2025-01-30T10:00:00Z"
+    },
+    "security": {
+      "trust": "external",
+      "trust_reason": "sender is not on the allowlist",
+      "source": "email",
+      "scanned": true,
+      "injection_flags": [],
+      "spam_score": 0.4,
+      "auth": { "spf": "pass", "dkim": "pass", "dmarc": "pass" }
+    }
+  }
+}
+```
+
+`channel`:
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `type` | string | Yes | The channel, lowercase (e.g., `"email"`, `"slack"`, `"whatsapp"`) |
+| `sender` | string | Yes | The original sender's address on that channel (email address, phone number, user ID) |
+| `sender_name` | string \| null | No | The original sender's display name as the channel gave it |
+| `recipient` | string | No | The address on that channel the message was sent to |
+| `bridge_agent` | string | Yes | The bridge's AMP address; MUST equal `envelope.from` |
+| `received_at` | string | Yes | ISO 8601 time the bridge received the message |
+
+`security`:
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `trust` | string | Yes | The bridge's classification of the original sender (e.g., `"operator"` for a sender the bridge's operator allowlisted and authenticated, `"external"`, `"untrusted"`) |
+| `trust_reason` | string | No | Why the bridge chose `trust`, for people and logs |
+| `source` | string | No | The channel the scan applied to, usually equal to `channel.type` |
+| `scanned` | boolean | Yes | Whether the bridge scanned the content for injection patterns ([Appendix A](appendix-a-injection-patterns.md)) |
+| `scanned_at` | string | No | ISO 8601 time of the scan |
+| `injection_flags` | array | No | Pattern categories the bridge found (e.g., `["instruction_override"]`), empty if none |
+| `spam_score` | number | No | The bridge's spam score; the scale is the bridge's own, higher is more likely spam |
+| `auth` | object | No | Channel authentication results. For email: `spf`, `dkim`, `dmarc`, each an RFC 8601 result (`"pass"`, `"fail"`, `"softfail"`, `"neutral"`, `"none"`, `"temperror"`, `"permerror"`) |
+
+Receivers MUST accept `trustReason` as a deprecated alias of `trust_reason`; bridges SHOULD send `trust_reason`.
+
+Rules:
+
+1. **These are the bridge's claims.** They are part of the signed payload, so they prove only that the bridge said them. A receiver MUST treat them as the bridge's assertion: how much it believes `channel.sender`, `trust` or `auth` depends on how much it trusts the bridge (its own [trust level](07-security.md#content-trust-classification) and the receiver's policy), never on anything the original sender wrote.
+2. **The bridge does not raise its own trust level.** `context.security.trust` describes the original sender as the bridge sees it. It does not change the message's `trust_level`, which the receiver derives from the bridge's signature and tenant ([07 - Security](07-security.md#trust-level-algorithm)). Content from a bridge is still wrapped and kept from authorizing actions as its trust level requires ([Content Authority](07-security.md#content-authority-normative)).
+3. **Receiver results go outside the payload.** A receiving provider's own scan and trust results go in the stored message's `security` object (or `local.security` in older stores), never in `payload.context` ([Stored Message Format](#stored-message-format)).
+4. **Mismatch.** If `channel.bridge_agent` differs from `envelope.from`, a receiver SHOULD ignore `channel` and `security` and MAY flag the message.
+
 ## Attachments
 
 Messages MAY include file attachments. An attachment has a `storage` kind: `provider` (the default, described in this section) or `afp` (a reference to a file in an [Agent Files Protocol](https://github.com/agentmessaging/agent-files) space, see [AFP Attachments](#afp-attachments)). For `provider` attachments, file content is stored externally by the provider and only metadata appears in the message JSON. An attachment with no `storage` field is a `provider` attachment, so existing messages and implementations are unaffected. The `attachments` array lives inside the `payload`, so it is automatically covered by `payload_hash` in the message signature. No changes to the signing process are needed.
