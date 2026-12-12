@@ -54,7 +54,7 @@
   },
 
   "payload_hash": {
-    "_description": "Payload hash is base64(SHA256(compact_sorted_json)). JSON keys MUST be sorted alphabetically at all nesting levels. Compact means no whitespace. No trailing newline before hashing.",
+    "_description": "Payload hash is base64(SHA256(compact_sorted_json)). JSON keys MUST be sorted at all nesting levels. Compact means no whitespace. Strings are raw UTF-8 (no \\uXXXX for non-ASCII). See spec/04-messages.md, Canonical Payload JSON. No trailing newline before hashing.",
     "test_cases": [
       {
         "id": "hash-001",
@@ -83,6 +83,16 @@
         },
         "compact_sorted_json": "{\"attachments\":[{\"digest\":\"sha256:abc123\",\"filename\":\"doc.pdf\",\"mime_type\":\"application/pdf\",\"size\":1024}],\"message\":\"See attached\",\"type\":\"message\"}",
         "expected_sha256_base64": "bE6R8lh+sLvN5+g5bucp+rbMYJ0M9qkqH+d702x/yWQ="
+      },
+      {
+        "id": "hash-003",
+        "description": "Non-ASCII text is hashed as raw UTF-8, never \\uXXXX-escaped (Python needs ensure_ascii=False)",
+        "input_payload": {
+          "type": "notification",
+          "message": "Señal"
+        },
+        "compact_sorted_json": "{\"message\":\"Señal\",\"type\":\"notification\"}",
+        "expected_sha256_base64": "lUSXywaAwUEST9Fg6Vn27IWov8kPZ/VN4oRWzi+/exM="
       }
     ]
   },

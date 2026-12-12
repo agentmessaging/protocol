@@ -135,7 +135,7 @@ def send_message_with_attachment():
     # --- Step 7: Compute payload_hash (with sorted keys!) ---
     # CRITICAL: Keys MUST be sorted lexicographically at all nesting levels.
     # Use separators=(',', ':') for compact JSON (no extra whitespace).
-    payload_json = json.dumps(payload, separators=(",", ":"), sort_keys=True)
+    payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     payload_hash = base64.b64encode(
         hashlib.sha256(payload_json.encode("utf-8")).digest()
     ).decode("utf-8")

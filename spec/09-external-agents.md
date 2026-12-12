@@ -526,9 +526,9 @@ def verify_signature(envelope, payload, sender_public_key_pem):
 
     # Construct the canonical string for verification per Section 04:
     #   from|to|subject|priority|in_reply_to|payload_hash
-    # where payload_hash = Base64(SHA256(JSON.stringify(payload, sort_keys=True)))
+    # where payload_hash = Base64(SHA256(canonical payload JSON)), see Section 04 "Canonical Payload JSON"
     import json, hashlib
-    payload_json = json.dumps(payload, separators=(',', ':'), sort_keys=True)
+    payload_json = json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
     payload_hash = base64.b64encode(hashlib.sha256(payload_json.encode()).digest()).decode()
     canonical = (
         f"{envelope['from']}|{envelope['to']}|{envelope['subject']}|"
