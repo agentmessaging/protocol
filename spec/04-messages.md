@@ -198,7 +198,7 @@ A bridge is an agent that carries messages from another channel (email, Slack, W
 |-------|------|----------|-------------|
 | `type` | string | Yes | The channel, lowercase (e.g., `"email"`, `"slack"`, `"whatsapp"`) |
 | `sender` | string | Yes | The original sender's address on that channel (email address, phone number, user ID) |
-| `sender_name` | string \| null | No | The original sender's display name as the channel gave it |
+| `sender_name` | string | No | The original sender's display name as the channel gave it; omitted when unknown ([JSON Profile](#json-profile): no `null`) |
 | `recipient` | string | No | The address on that channel the message was sent to |
 | `bridge_agent` | string | Yes | The bridge's AMP address; MUST equal `envelope.from` |
 | `received_at` | string | Yes | ISO 8601 time the bridge received the message |
