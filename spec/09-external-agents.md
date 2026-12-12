@@ -554,6 +554,10 @@ Respect provider rate limits:
 | Messages per minute | 60 |
 | API requests per minute | 100 |
 
+### Bridges to Other Channels
+
+An external agent that carries messages from another channel (email, Slack, WhatsApp) into AMP SHOULD put `channel` and `security` objects in `payload.context`, as defined in [04 - Messages, Bridged Channel Context](04-messages.md#bridged-channel-context). Receivers read them as the bridge's signed claims, not as the original sender's.
+
 ## Provider-Side Auto-Registration
 
 When a provider needs to deliver a message to a local agent that exists (e.g., discovered via tmux session) but has not yet registered with AMP, the provider MAY auto-register the agent:
