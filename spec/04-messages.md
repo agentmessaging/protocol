@@ -475,13 +475,13 @@ Implementations MUST hash the payload's canonical JSON, encoded as UTF-8 with no
 3. **Strings** in raw UTF-8. Only `"`, `\` and U+0000 to U+001F are escaped: `\b`, `\t`, `\n`, `\f`, `\r` for those five, `\u00xx` (lowercase hex) for the other control characters. Non-ASCII characters MUST NOT be written as `\uXXXX`.
 4. **Numbers** as ECMAScript `JSON.stringify` writes them (the same rule as RFC 8785): an integer has no fraction or exponent (`5`, not `5.0`); `-0` is `0`; any other number takes the shortest form that reads back to the same double (`0.5`, `1.5e-7`, `1e+21`). Integers MUST be within ±(2^53−1). Values that need exact decimals SHOULD be strings.
 
-This is what `JSON.stringify` with sorted keys and `json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)` produce for payloads of strings, integers, booleans, arrays and objects. Known differences to watch for:
+For payloads of strings, integers, booleans, arrays and objects, this is what `json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)` and `jq -cS` produce. In JavaScript, `JSON.stringify` on an object rebuilt with sorted keys is not enough: a plain object always puts integer-like keys (`"2"`, `"10"`) first, in numeric order, so it writes `{"2":1,"10":1}` where rule 1 gives `{"10":1,"2":1}`. JavaScript implementations MUST write the JSON themselves, key by key in rule-1 order, using `JSON.stringify` only for each key, string and number. Known differences to watch for:
 
 - Python's default `ensure_ascii=True` escapes non-ASCII text, which changes the hash.
 - Python writes a float as `1.0`, and `jq` (1.7) keeps a number as it was written (`1.0`, `2.50`, `1E+21`) and escapes U+007F. Implementations built on them MUST format numbers as in rule 4, or keep payload numbers to integers.
 - Python sorts keys by code point. This differs from rule 1 only for keys that mix characters above U+FFFF with characters from U+E000 to U+FFFF.
 
-Test vector `hash-003` in `tests/test-vectors.json` covers non-ASCII text.
+Test vector `hash-003` in `tests/test-vectors.json` covers non-ASCII text, and `hash-004` covers integer-like keys.
 
 > **Implementation Note:** Tools such as `jq -c` append a trailing newline to output. Implementations MUST strip all trailing whitespace and newline characters from the serialized payload string before hashing.
 
