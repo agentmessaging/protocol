@@ -39,6 +39,21 @@ Response: 200 OK
 
 Essential for monitoring, load balancers, and verifying federation partner availability.
 
+`status` is REQUIRED in every response. The other fields are OPTIONAL when the request is unauthenticated.
+
+A provider reachable from outside a trusted network (see [06a - Local Networks](06a-local-networks.md)) MAY answer an unauthenticated health request with `status` only, and SHOULD do so when the full body would reveal agent counts to the public:
+
+```http
+GET /v1/health
+
+Response: 200 OK
+{
+  "status": "healthy"
+}
+```
+
+The full body goes to authenticated callers (a provider credential or an agent API key) and to callers inside the trusted network. A load balancer needs no credential to see `status`, but `agents_online` reveals the size of a provider's tenants.
+
 ### Provider Info
 
 No authentication required.
