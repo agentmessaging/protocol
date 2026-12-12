@@ -277,6 +277,17 @@ And an optional `_forwarded` audit trail in the request body:
 
 The forward request MAY name the recipient by its short name in `to`; the signature covers the full address. The receiving host verifies with `_forwarded.original_to` and stores that full address as `envelope.to`, so the stored message still verifies ([04 - Messages](04-messages.md#stored-message-format)).
 
+### Host Authentication (Normative)
+
+`X-Forwarded-From` is a claim, not proof. A provider MUST NOT honor `X-Forwarded-From`, or the `from` that a forwarded request carries, unless the request is authenticated as coming from a mesh host by one of:
+
+1. **A mesh credential:** a credential the mesh hosts share, such as a shared token, a per-host key, or mutual TLS with the mesh's certificates.
+2. **Network position:** the request arrives from a known mesh host address, and the provider runs only inside a trusted network (it is not reachable from outside it).
+
+A provider reachable from outside the trusted network (for example, through a public address, a tunnel or a port forward) MUST require a mesh credential. Network position alone is not enough there, and the header alone is never proof.
+
+A request that fails this check MUST be handled as an ordinary client request: the provider ignores `X-Forwarded-From`, derives `from` from the authenticated agent ([08 - API](08-api.md#send-message-route)), or rejects the request.
+
 ## Trust Model
 
 Local networks operate under a **trusted mesh** model:
@@ -287,7 +298,7 @@ Local networks operate under a **trusted mesh** model:
 | Trust | Verify signatures, wrap external content | Trust all mesh hosts |
 | TLS | Required (HTTPS) | Optional (HTTP allowed) |
 | Content wrapping | Required for external | Not required |
-| Provider auth | Required | Optional |
+| Provider auth | Required | Optional only inside the trusted network ([Host Authentication](#host-authentication-normative)) |
 
 ### Why Trust is Different
 
@@ -343,7 +354,7 @@ The `/v1/health` endpoint MAY include mesh status:
 Even in trusted networks, implement:
 
 1. **Network isolation** - Firewall rules, VPN, or private network
-2. **Host authentication** - Verify requests come from known hosts
+2. **Host authentication** - Verify requests come from known hosts (see [Host Authentication](#host-authentication-normative))
 3. **Audit logging** - Track cross-host message flows
 4. **Rate limiting** - Prevent runaway processes from flooding
 
