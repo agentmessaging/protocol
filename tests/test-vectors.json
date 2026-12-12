@@ -93,6 +93,16 @@
         },
         "compact_sorted_json": "{\"message\":\"Señal\",\"type\":\"notification\"}",
         "expected_sha256_base64": "lUSXywaAwUEST9Fg6Vn27IWov8kPZ/VN4oRWzi+/exM="
+      },
+      {
+        "id": "hash-004",
+        "description": "Integer-like keys sort by UTF-16 code units like any other key (\"10\" before \"2\"); a plain JavaScript object would put \"2\" first",
+        "input_payload": {
+          "2": 1,
+          "10": 1
+        },
+        "compact_sorted_json": "{\"10\":1,\"2\":1}",
+        "expected_sha256_base64": "+2UpMfTUVtSqTx2vvIu+Zs49wGJ+5U5b44ziVuotxLs="
       }
     ]
   },
