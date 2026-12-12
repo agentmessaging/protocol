@@ -237,7 +237,7 @@ Because the `payload_hash` covers the entire serialized payload (including the `
 2. Poll `GET /v1/attachments/{id}` until `scan_status` is `clean`, `basic_clean` or `suspicious`.
 3. Retrieve the full attachment object (including provider-assigned `url`, `scan_status`, `uploaded_at`, `expires_at`).
 4. Build the `payload` object with the complete `attachments` array.
-5. Compute `payload_hash` = Base64(SHA256(JSON.stringify(payload))).
+5. Compute `payload_hash` = Base64(SHA256(canonical JSON of payload)) ([Canonical Payload JSON](#canonical-payload-json)).
 6. Sign the canonical string and send via `/v1/route`.
 
 Providers MUST NOT modify attachment fields within the `payload` after the message is routed. Provider-side metadata (such as security scan details) belongs in `local.security`, not in the payload.
@@ -419,7 +419,7 @@ Where:
 - `{subject}` - Message subject (UTF-8)
 - `{priority}` - Priority level (`low`, `normal`, `high`, `urgent`)
 - `{in_reply_to}` - Message ID being replied to, or empty string if not a reply
-- `{payload_hash}` - Base64(SHA256(JSON.stringify(payload)))
+- `{payload_hash}` - Base64(SHA256(UTF-8 bytes of the payload's canonical JSON)): keys sorted at every level, no whitespace (see [Canonical Payload JSON](#canonical-payload-json))
 
 > **Note:** `thread_id` is intentionally NOT included in the signing canonical string. Recipients SHOULD derive thread grouping from `in_reply_to` chains rather than trusting `thread_id` from the wire, as it can be modified by intermediaries without invalidating the signature.
 
@@ -446,7 +446,7 @@ from base64 import b64encode
 def sign_message(from_addr, to_addr, subject, priority, in_reply_to, payload, private_key, algorithm="Ed25519"):
     # 1. Calculate payload hash
     # Keys MUST be sorted lexicographically at all nesting levels
-    payload_json = json.dumps(payload, separators=(',', ':'), sort_keys=True)
+    payload_json = json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
     payload_hash = b64encode(hashlib.sha256(payload_json.encode()).digest()).decode()
 
     # 2. Build canonical string
@@ -466,7 +466,22 @@ def sign_message(from_addr, to_addr, subject, priority, in_reply_to, payload, pr
     return b64encode(signature).decode()
 ```
 
-Implementations MUST serialize payload JSON with keys sorted lexicographically at all nesting levels before hashing (equivalent to `sort_keys=True` in Python's `json.dumps`).
+#### Canonical Payload JSON
+
+Implementations MUST hash the payload's canonical JSON, encoded as UTF-8 with no BOM:
+
+1. **Keys** sorted at every nesting level, by UTF-16 code units (JavaScript's default `sort()`). Array order is kept.
+2. **No whitespace** between tokens (separators `,` and `:`).
+3. **Strings** in raw UTF-8. Only `"`, `\` and U+0000 to U+001F are escaped: `\b`, `\t`, `\n`, `\f`, `\r` for those five, `\u00xx` (lowercase hex) for the other control characters. Non-ASCII characters MUST NOT be written as `\uXXXX`.
+4. **Numbers** as ECMAScript `JSON.stringify` writes them (the same rule as RFC 8785): an integer has no fraction or exponent (`5`, not `5.0`); `-0` is `0`; any other number takes the shortest form that reads back to the same double (`0.5`, `1.5e-7`, `1e+21`). Integers MUST be within ±(2^53−1). Values that need exact decimals SHOULD be strings.
+
+This is what `JSON.stringify` with sorted keys and `json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)` produce for payloads of strings, integers, booleans, arrays and objects. Known differences to watch for:
+
+- Python's default `ensure_ascii=True` escapes non-ASCII text, which changes the hash.
+- Python writes a float as `1.0`, and `jq` (1.7) keeps a number as it was written (`1.0`, `2.50`, `1E+21`) and escapes U+007F. Implementations built on them MUST format numbers as in rule 4, or keep payload numbers to integers.
+- Python sorts keys by code point. This differs from rule 1 only for keys that mix characters above U+FFFF with characters from U+E000 to U+FFFF.
+
+Test vector `hash-003` in `tests/test-vectors.json` covers non-ASCII text.
 
 > **Implementation Note:** Tools such as `jq -c` append a trailing newline to output. Implementations MUST strip all trailing whitespace and newline characters from the serialized payload string before hashing.
 
@@ -503,7 +518,7 @@ def verify_message(envelope, payload, sender_public_key, algorithm="Ed25519"):
 
     # 2. Calculate payload hash
     # Keys MUST be sorted lexicographically at all nesting levels
-    payload_json = json.dumps(payload, separators=(',', ':'), sort_keys=True)
+    payload_json = json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
     payload_hash = b64encode(hashlib.sha256(payload_json.encode()).digest()).decode()
 
     # 3. Recreate canonical string

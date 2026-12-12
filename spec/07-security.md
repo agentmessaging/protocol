@@ -97,7 +97,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 def sign_message(from_addr, to_addr, subject, priority, in_reply_to, payload, private_key):
     # 1. Calculate payload hash (keys sorted lexicographically at all nesting levels)
-    payload_json = json.dumps(payload, separators=(',', ':'), sort_keys=True)
+    payload_json = json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
     payload_hash = base64.b64encode(hashlib.sha256(payload_json.encode()).digest()).decode()
 
     # 2. Build canonical string
@@ -118,7 +118,7 @@ def verify_message(envelope, payload, sender_public_key):
     signature = base64.b64decode(envelope["signature"])
 
     # 2. Calculate payload hash (keys sorted lexicographically at all nesting levels)
-    payload_json = json.dumps(payload, separators=(',', ':'), sort_keys=True)
+    payload_json = json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
     payload_hash = base64.b64encode(hashlib.sha256(payload_json.encode()).digest()).decode()
 
     # 3. Recreate canonical string
