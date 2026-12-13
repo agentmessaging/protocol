@@ -1122,7 +1122,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `key_conflict` | 409 | Known address has a different public key than previously cached |
 | `key_revoked` | 403 | Message signed with a revoked public key |
 | `duplicate_idempotency_key` | 409 | Idempotency key was already used with a different request |
-| `agent_suspended` | 403 | Sender agent is currently suspended |
+| `agent_suspended` | 403 | Sender agent is currently suspended; on claim key, the agent is suspended (only after a valid signature) |
 | `recipient_suspended` | 403 | Recipient agent is currently suspended |
 | `recipient_not_allowed` | 403 | Sender's communication policy does not allow messaging this recipient |
 | `message_quarantined` | 202 | Message accepted but held for security review or for approval required by provider policy |

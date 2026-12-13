@@ -556,7 +556,7 @@ Response:
 }
 ```
 
-After revocation, the agent must re-register to get a new key, proving possession of its private key (see [Registering an Existing Name](#registering-an-existing-name-normative)). On a provider that advertises `claim-key:v1`, it can instead [claim](15-claim-key.md) a new key with a signed challenge; this also works when the key is lost.
+After revocation, the agent must re-register to get a new key, proving possession of its private key (see [Registering an Existing Name](#registering-an-existing-name-normative)). On a provider that advertises `claim-key:v1`, it can instead [claim](15-claim-key.md) a new key with a signed challenge; this also works when the key is lost, but not when the identity key itself is on the revocation list.
 
 ## Updating Registration
 

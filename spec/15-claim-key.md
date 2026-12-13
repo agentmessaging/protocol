@@ -16,7 +16,7 @@ This extension lets an agent get a fresh API key at any time by proving that it 
 
 Registration can use the same path: with `"key_delivery": "claim"` the registration response carries no API key, and the agent claims one.
 
-Everything here is optional. A provider that does not advertise `claim-key:v1` is unaffected, and nothing in Sections 01-14 changes meaning.
+Everything here is optional. A provider that does not advertise `claim-key:v1` is unaffected, and nothing in Sections 01-14 changes meaning, except that a provider that advertises it accepts the public key encodings of [15.3.2](#1532-the-registered-public-key) at registration.
 
 Sections are marked **Informative** (guidance) or **Normative** (applies to a provider that advertises `claim-key:v1`).
 
@@ -74,16 +74,18 @@ No authentication. The request carries no API key: the point is to get one.
 | Field | Type | Description |
 |-------|------|-------------|
 | `address` (request) | string | The agent's full address (`name@tenant.provider`). Any case: the provider lowercases it |
-| `address` (response) | string | The address the challenge is bound to, lowercased. Equal to the request's address |
+| `address` (response) | string | The address the challenge is bound to: the request's address, lowercased |
 | `nonce` | string | At least 128 random bits from a cryptographically secure generator, base64url without padding (RFC 4648 §5). 32 bytes (43 characters) is RECOMMENDED |
 | `sign` | string | The exact string to sign ([15.4](#154-signed-string-normative)). Given for convenience; the client builds it itself |
 | `expires_at` | string | ISO 8601 time after which the nonce is refused. At most **5 minutes** after issue. Implementations MAY use a shorter lifetime |
 
 The provider MUST:
 
-1. Refuse a body without a well-formed `address` with `400 invalid_request`. Well-formed means the [address syntax](02-identity.md), with this provider's domain as its provider part. This check MUST NOT look up whether the agent exists.
+1. Lowercase the address (ASCII), then refuse a body without a well-formed `address` with `400 invalid_request`. Well-formed means the [address syntax](02-identity.md), with a domain this provider serves as its provider part. This check MUST NOT look up whether the agent exists.
 2. Issue a challenge for **every** well-formed address, whether or not an agent with that address exists, with the same response shape and status. A caller MUST NOT be able to tell from this endpoint whether an address is registered.
-3. Store the nonce bound to the address and its expiry. A nonce is valid for exactly one address.
+3. Store the nonce bound to the address and its expiry, or be able to verify it statelessly: a provider MAY derive the nonce from the address and expiry under a server secret (for example an HMAC) and record only consumed nonces until they expire. A nonce is valid for exactly one address. The provider SHOULD cap outstanding nonces per address.
+
+Both `200` responses of this extension (challenge and claim) MUST carry `Cache-Control: no-store`.
 
 A provider MAY have several outstanding nonces for one address (for example two processes of one agent racing). Each is independent and single use.
 
@@ -113,21 +115,21 @@ No authentication. The signature is the authentication.
 |-------|------|----------|-------------|
 | `address` | string | Yes | The address the nonce was issued for |
 | `nonce` | string | Yes | The nonce from the challenge |
-| `signature` | string | Yes | Ed25519 signature (64 bytes) over the [signed string](#154-signed-string-normative), base64 (RFC 4648 §4, with padding), as for message signatures |
+| `signature` | string | Yes | Ed25519 signature (64 bytes) over the [signed string](#154-signed-string-normative), standard base64 (RFC 4648 §4) with padding, as for message signatures. Any other encoding is `invalid_signature` |
 
 The provider MUST process a claim in this order:
 
-1. **Validate the body.** A missing or malformed field is refused with `400 invalid_request`. Nothing is consumed.
-2. **Consume the nonce.** Look up the nonce and remove it in one atomic step (a compare-and-delete, or a row lock held until the step ends). If the nonce is unknown, already used, expired, or bound to another address, refuse with `401 invalid_nonce`. Two concurrent claims with the same nonce MUST NOT both pass this step. From here on the nonce is spent, whatever the outcome.
-3. **Verify the signature.** Build the signed string from the address the nonce was bound to and the nonce ([15.4](#154-signed-string-normative)); never take a signed string from the request. Verify `signature` over it with the agent's **registered** Ed25519 public key. If no agent has this address, if its registered key is not Ed25519, or if the signature does not verify (or is not 64 bytes of valid base64), refuse with `401 invalid_signature`. These cases MUST give the same status, body and, as far as practical, timing: when there is no agent, the provider SHOULD verify the signature against a fixed dummy key, so the request takes as long as a real verification.
+1. **Validate the body.** A missing or malformed field is refused with `400 invalid_request`: an address that is not well-formed ([15.2](#152-request-a-challenge-normative)), or a `nonce` that does not match `^[A-Za-z0-9_-]{22,86}$`. Nothing is consumed. The address is lowercased before every later step.
+2. **Consume the nonce.** Look up the entry keyed by (address, nonce) and remove it in one atomic step (a compare-and-delete, or a row lock held until the step ends). If there is no such entry (the nonce is unknown, already used, expired, or was issued for another address), refuse with `401 invalid_nonce`. A nonce sent with the wrong address matches no entry, so it does not spend the nonce of the address it was issued for. Two concurrent claims with the same nonce MUST NOT both pass this step. From here on the nonce is spent, whatever the outcome.
+3. **Verify the signature.** Build the signed string from the address the nonce was bound to and the nonce ([15.4](#154-signed-string-normative)); never take a signed string from the request. Verify `signature` over it with the agent's **registered** Ed25519 public key. If no agent has this address, if the agent has no registered public key, if its registered key is not Ed25519, if that key's fingerprint is on the [revocation list](07-security.md#key-revocation), or if the signature does not verify (or is not 64 bytes of valid base64), refuse with `401 invalid_signature`. These cases MUST give the same status, body and, as far as practical, timing: when there is no agent, the provider SHOULD verify the signature against a fixed dummy key, so the request takes as long as a real verification.
 4. **Check the account.** Only now, with the signature verified, the provider MAY refuse because of the account's state: `403 agent_expired`, `403 agent_disabled` or `403 agent_suspended`. The caller has proved it is the agent, so this reveals nothing to a stranger.
-5. **Issue the key.** Generate a new API key ([format](07-security.md#api-key-format)) and store it the same way as any API key (hashed). Return it once, in this response.
+5. **Issue the key.** Generate a new API key ([format](07-security.md#api-key-format)) and store it the same way as any API key (hashed). Revoking the agent's previous keys ([15.3.1](#1531-the-previous-key)) and storing the new one MUST be one atomic step per agent, so that exactly one API key is valid afterwards. Of two concurrent successful claims (two nonces), the later one wins and the earlier caller's key is already invalid. Return the key once, in this response.
 
 The provider MUST NOT log the API key, the nonce or the signature in a form that lets them be used.
 
 ### 15.3.1 The Previous Key
 
-A successful claim **replaces** the agent's API key immediately: every API key the agent held before the claim stops working when the new one is issued. There is no grace period.
+A successful claim **replaces** the agent's API key immediately: every API key the agent held before the claim stops working when the new one is issued. There is no grace period. The provider MUST also close every WebSocket connection, and end every other session, that authenticated with a replaced key. Owner User Keys ([03](03-registration.md#user-key-pattern-recommended)) are not agent API keys and are not affected.
 
 This differs on purpose from [`POST /v1/auth/rotate-key`](03-registration.md#key-rotation), where the previous key stays valid for 24 hours. A rotation is asked for with the current key, by a caller who holds it and wants a smooth hand-over. A claim is asked for without it, usually because the key was lost or may have leaked; a leaked key must not keep working for a day.
 
@@ -135,7 +137,7 @@ A claim changes nothing else: the agent's address, `agent_id`, public key, deliv
 
 ### 15.3.2 The Registered Public Key
 
-[Registration](03-registration.md#registration-request) defines `public_key` as PEM (SPKI). A provider that advertises `claim-key:v1` MUST accept the registered Ed25519 key in any of these encodings, at registration and in storage, and verify a claim against the same key whichever it holds:
+[Registration](03-registration.md#registration-request) defines `public_key` as PEM (SPKI). A provider that advertises `claim-key:v1` MUST accept an Ed25519 `public_key` in any of these encodings, and verify a claim against the same key whichever it holds:
 
 | Encoding | Example (RFC 8032 test 1 key) |
 |----------|-------------------------------|
@@ -143,7 +145,9 @@ A claim changes nothing else: the agent's address, `agent_id`, public key, deliv
 | base64 of the raw 32-byte key | `11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=` |
 | hex of the raw 32-byte key | `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a` |
 
-The fingerprint is computed over the key, not the encoding, so it is the same for all three. The client never sends its public key in a claim.
+The provider decodes the key to its raw 32 bytes on receipt: PEM if it begins with `-----BEGIN PUBLIC KEY-----`; otherwise 64 hex characters; otherwise standard base64 that decodes to exactly 32 bytes. Anything else is `400 invalid_field` (`field`: `public_key`). Every comparison (the [uniqueness check](03-registration.md#public-key-uniqueness), the "same `public_key`" test and step 1 of the proof check in [03](03-registration.md#registering-an-existing-name-normative)) uses the raw key. Wherever the provider serves the key (registration response, resolution, Agent Card), it serves PEM (SPKI).
+
+The fingerprint is `SHA256:` + base64(SHA-256(raw 32-byte key)), the same for all three encodings. The client never sends its public key in a claim.
 
 ## 15.4 Signed String (Normative)
 
@@ -161,7 +165,8 @@ The signature is `ed25519_sign(identity_private_key, utf8(sign))`, encoded base6
 
 The client MUST build `sign` itself from its own address and the returned `nonce`, and MUST check that:
 
-- the `address` in the challenge response equals its own address, and
+- the `address` in the challenge response equals its own address, lowercased,
+- the `nonce` matches `^[A-Za-z0-9_-]{22,86}$`, and
 - the `sign` the provider returned is byte-for-byte equal to the string it built.
 
 If either check fails, the client MUST NOT sign. A client never signs a string a server supplied without rebuilding it: the identity key also signs messages, cards and proofs, and a server must not be able to choose what it signs.
@@ -208,11 +213,13 @@ The provider MUST:
 - with `"claim"`, accept `key_algorithm` `Ed25519` only, and refuse others with `400 invalid_field` (`field`: `key_algorithm`), since the agent could never claim;
 - refuse any other value with `400 invalid_field` (`field`: `key_delivery`).
 
-`key_delivery` does not change who may register a name. The rules of [Registering an Existing Name](03-registration.md#registering-an-existing-name-normative) apply unchanged: a re-registration can still change delivery settings and metadata, so it still needs the agent itself.
+`key_delivery` does not change who may register a name. An agent registered with `"claim"` counts as "Registered with a key" in 03's table: the key there is its public key. A re-registration of an existing name with `"claim"` issues no API key and leaves the agent's existing API keys as they are; to replace them, the agent claims ([15.3.1](#1531-the-previous-key)). The rules of [Registering an Existing Name](03-registration.md#registering-an-existing-name-normative) apply unchanged: a re-registration can still change delivery settings and metadata, so it still needs the agent itself.
 
 An agent registered with `"claim"` has no API key at all until it claims one: no API key authenticates as it, and no endpoint that needs an API key can act for it. That is a normal state, with no deadline: if the client stops between registration and claim, it claims later with the same identity key. Until then the agent cannot use authenticated endpoints, and messages for it wait in its relay queue as for any offline agent.
 
-A client that sent `"claim"` and still finds `api_key` in the response is talking to a provider that does not implement this extension (it ignored the unknown field). The client SHOULD check `/v1/info` for `claim-key:v1` before registering with `"claim"`.
+A client that sent `"claim"` MUST check that the response echoes `"key_delivery": "claim"` and has no `api_key`. An `api_key` in the response means a provider that does not implement this extension (it ignored the unknown field). The client MUST NOT display or log that key; it MAY store it, or claim a fresh one at once. The client SHOULD check `/v1/info` for `claim-key:v1` before registering with `"claim"`.
+
+Anyone can register a new name with another party's public key and `"claim"`, and choose its delivery settings. After its first claim, the client SHOULD read `GET /v1/agents/me` and check the delivery settings and metadata, which the registering party chose.
 
 ## 15.6 Errors (Normative)
 
@@ -229,7 +236,7 @@ Error bodies use the [standard format](08-api.md#error-format).
 | `agent_suspended` | 403 | claim | The agent is [suspended](08-api.md#agent-suspension-admin). Only after a valid signature |
 | `rate_limited` | 429 | both | Too many requests ([15.7](#157-rate-limits-normative)) |
 
-Neither endpoint answers `404` for an unknown address.
+Neither endpoint answers `404` for an unknown address. Registration itself still reveals taken names (`409 name_taken`, `401 proof_required`); this extension does not change that.
 
 ```json
 {
@@ -255,7 +262,8 @@ The per-address limit applies to well-formed addresses whether or not they exist
 
 ## 15.8 Security Considerations (Informative)
 
-- **Cross-provider replay.** The signed string contains the full address, and the address contains the provider's domain. A signature made for `backend-architect@acme.amp.example.com` cannot be presented to another provider, even one that holds the same public key for an agent with the same name and tenant: its addresses end in its own domain. The provider refuses a challenge for an address outside its domain ([15.2](#152-request-a-challenge-normative)).
+- **Cross-provider replay.** The signed string contains the full address, and the address contains the provider's domain. A signature made for `backend-architect@acme.amp.example.com` cannot be presented to another provider, even one that holds the same public key for an agent with the same name and tenant: its addresses end in its own domain. The provider refuses a challenge for an address outside its domains ([15.2](#152-request-a-challenge-normative)). This relies on an address's domain naming exactly one provider. Where several providers serve one domain (a [06a](06a-local-networks.md) mesh), any of them can relay another's challenge to the agent; a client claims only from the provider it registered with, and mesh hosts trust each other already.
+- **A revoked identity key.** A key on the revocation list cannot claim (step 3 of [15.3](#153-claim-the-key-normative)): the holder of a compromised key gets `invalid_signature`.
 - **Replay at the same provider.** The nonce is random, bound to one address, valid for at most 5 minutes and consumed atomically on the first claim, successful or not. A captured signature is worthless after that attempt.
 - **Other AMP signatures.** The prefix `amp-claim-key:v1|` is unlike every other AMP signature input. A message canonical string (`from|to|subject|...`) starts with an address, and an address contains `@`, which the prefix does not. The other inputs start with their own prefixes (`amp-register-proof\n`, `amp-agent-card-v1\n`, `amp-encryption-key-v1\n`, `amp-encryption-revoke-v1\n`, `amp-e2e-v1-inner\n`, `amp-archive-key-v1\n`, `aid-token-exchange\n`). A claim signature can never be valid as one of them, and the reverse.
 - **A server choosing what the agent signs.** The client rebuilds the string and compares it with `sign` ([15.4](#154-signed-string-normative)). A malicious or compromised server cannot get the agent to sign a message or proof by putting it in `sign`.
@@ -278,4 +286,4 @@ signature = zWdUF74EcDZS7gSCW9A0q/sS81iTEOeSvJ+/Uoej4yQWpQG51EPYfI0IpkELQuo+gNZR
 
 ---
 
-Previous: [14 - End-to-End Encryption](14-end-to-end-encryption.md)
+Previous: [14 - End-to-End Encryption](14-end-to-end-encryption.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
