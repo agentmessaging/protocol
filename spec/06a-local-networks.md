@@ -300,6 +300,8 @@ Local networks operate under a **trusted mesh** model:
 | Content wrapping | Required for external | Not required |
 | Provider auth | Required | Optional only inside the trusted network ([Host Authentication](#host-authentication-normative)) |
 
+With end-to-end encryption ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1492-internal-and-external-traffic), Draft), mail between the hosts of one mesh is internal: it MAY stay plaintext, so the hosts can still scan it, unless an agent or the operator requires encryption for internal mail too.
+
 ### Why Trust is Different
 
 In a local network:

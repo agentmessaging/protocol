@@ -8,7 +8,7 @@
 Every message has two parts:
 
 1. **Envelope** - Routing metadata (visible to providers)
-2. **Payload** - Message content (can be encrypted)
+2. **Payload** - Message content (can be encrypted, see [14 - End-to-End Encryption](14-end-to-end-encryption.md))
 
 ```json
 {
@@ -57,7 +57,7 @@ Every message has two parts:
 
 The `version` field identifies which version of the AMP protocol the message conforms to. This is critical for forward compatibility — when future versions change the payload structure (e.g., for end-to-end encryption), recipients can use this field to select the correct parsing logic.
 
-Current version: `"amp/0.1"`
+Current version: `"amp/0.1"`. A message with an end-to-end encrypted payload uses `"amp/0.2"` ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1415-versioning-and-migration-normative), Draft).
 
 > **Note:** `amp/0.1` is the message envelope version. The discovery protocol uses `AMP1` in DNS TXT records and well-known documents. The protocol specification version (e.g., `0.1.2`) tracks the spec document; the config format version (e.g., `1.1`) tracks local storage schema. These version numbers are independent.
 
@@ -111,6 +111,7 @@ msg_1706648400_xyz789def
 | `ack` | Acknowledgment | "Received, working on it" |
 | `update` | Progress or state change | "Deployment 80% complete" |
 | `system` | Provider or system notification | "Agent registered successfully" |
+| `encrypted` | Reserved: an end-to-end encrypted payload ([14](14-end-to-end-encryption.md#1453-the-encrypted-payload-object)) | Not used in plaintext payloads |
 
 ### Custom Types
 
@@ -472,7 +473,7 @@ Implementations MUST hash the payload's canonical JSON, encoded as UTF-8 with no
 
 1. **Keys** sorted at every nesting level, by UTF-16 code units (JavaScript's default `sort()`). Array order is kept.
 2. **No whitespace** between tokens (separators `,` and `:`).
-3. **Strings** in raw UTF-8. Only `"`, `\` and U+0000 to U+001F are escaped: `\b`, `\t`, `\n`, `\f`, `\r` for those five, `\u00xx` (lowercase hex) for the other control characters. Non-ASCII characters MUST NOT be written as `\uXXXX`.
+3. **Strings** in raw UTF-8. Only `"`, `\` and U+0000 to U+001F are escaped: `\b`, `\t`, `\n`, `\f`, `\r` for those five, `\u00xx` (lowercase hex) for the other control characters. Non-ASCII characters MUST NOT be written as `\uXXXX`. A string with a lone UTF-16 surrogate cannot be written as UTF-8, so it is invalid: an implementation MUST reject the payload.
 4. **Numbers** as ECMAScript `JSON.stringify` writes them (the same rule as RFC 8785): an integer has no fraction or exponent (`5`, not `5.0`); `-0` is `0`; any other number takes the shortest form that reads back to the same double (`0.5`, `1.5e-7`, `1e+21`). Integers MUST be within ±(2^53−1). Values that need exact decimals SHOULD be strings.
 
 For payloads of strings, integers, booleans, arrays and objects, this is what `json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)` and `jq -cS` produce. In JavaScript, `JSON.stringify` on an object rebuilt with sorted keys is not enough: a plain object always puts integer-like keys (`"2"`, `"10"`) first, in numeric order, so it writes `{"2":1,"10":1}` where rule 1 gives `{"10":1,"2":1}`. JavaScript implementations MUST write the JSON themselves, key by key in rule-1 order, using `JSON.stringify` only for each key, string and number. Known differences to watch for:
@@ -617,6 +618,7 @@ A stored message keeps what the sender signed. Providers and agents MUST store `
 - `payload` is not rebuilt, filtered or extended: no field is added (for example a `null` `context` or an empty `attachments` list), removed or rewritten. Content wrapping ([07 - Security](07-security.md#content-wrapping-normative)) is never applied to the stored `payload`.
 - `to` is the recipient's full address as signed, also after a forwarding hop that named the recipient another way ([06a - Local Networks](06a-local-networks.md#forwarding-headers)).
 - What the receiver adds (delivery state, local file paths, trust and scan results) goes in `local` or `security`, which the signature does not cover.
+- An encrypted message (`amp/0.2`) is checked once, when it enters the agent's own store, and the result is stored in `security`. Later reads use that result. The replay window is measured against the time the agent's own runtime received it, never a provider's time ([14 - End-to-End Encryption](14-end-to-end-encryption.md#146-receiving-an-encrypted-message-normative)).
 
 ```json
 {

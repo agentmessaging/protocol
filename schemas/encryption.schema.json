@@ -1,0 +1,587 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentmessaging.org/schemas/encryption.schema.json",
+  "title": "AMP End-to-End Encryption Schema (Draft)",
+  "description": "DRAFT. JSON Schema for the objects of AMP spec section 14 (End-to-End Encryption, capability e2ee:v1): the encrypted payload, the sealed content, the encryption key binding, the encryption policy (and floors), the archive statement and archive record, internal_providers, the attachment encryption object and the stored e2e security record. The root validates an encrypted payload. message.schema.json accepts the encrypted payload shape; this schema checks its contents.",
+  "$ref": "#/$defs/encrypted_payload",
+  "$defs": {
+    "base64url": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "base64url without padding (RFC 4648 section 5)."
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^SHA256:[A-Za-z0-9+/]{43}=$",
+      "description": "SHA256: + standard Base64 with padding of SHA-256(raw public key): 32 bytes, 44 characters ending in =. Same format as identity fingerprints."
+    },
+    "suite": {
+      "type": "string",
+      "enum": [
+        "amp-e2e-v1"
+      ],
+      "description": "HPKE base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305; content ChaCha20-Poly1305; attachments age v1 payload format."
+    },
+    "encryption_key": {
+      "title": "Encryption Key Binding",
+      "description": "An X25519 encryption key, signed by the agent's identity key (or a person's device key) over \"amp-encryption-key-v1\\n\" + JCS(all fields except signature). Section 14.3.2.",
+      "type": "object",
+      "properties": {
+        "key_algorithm": {
+          "type": "string",
+          "enum": [
+            "X25519"
+          ]
+        },
+        "public_key": {
+          "type": "string",
+          "description": "PEM-encoded SPKI public key (OID 1.3.101.110)."
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "suite": {
+          "$ref": "#/$defs/suite"
+        },
+        "identity_fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Person senders only: the device key that signs this binding (13 - Person Principals)."
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp_utc"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/timestamp_utc",
+          "description": "At most 180 days after created_at."
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/=]+$"
+        }
+      },
+      "required": [
+        "key_algorithm",
+        "public_key",
+        "fingerprint",
+        "suite",
+        "identity_fingerprint",
+        "created_at",
+        "expires_at",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "encryption_keys": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/encryption_key"
+      },
+      "description": "Published in registration, PATCH /v1/agents/me, resolution and the Agent Card. Newest key first."
+    },
+    "encryption_key_revocation": {
+      "title": "Encryption Key Revocation",
+      "description": "Revokes one encryption key. Signed by the identity key (or a person's device key) over \"amp-encryption-revoke-v1\\n\" + JCS(all fields except signature). Only this, expiry or a fresh signed Agent Card ends the newest key for rollback purposes (14.3.3).",
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "identity_fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Person senders only: the device key that signs it."
+        },
+        "revoked_at": {
+          "$ref": "#/$defs/timestamp_utc"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "key_compromise",
+            "key_loss",
+            "key_rotation"
+          ]
+        },
+        "superseded_by": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/=]+$"
+        }
+      },
+      "required": [
+        "fingerprint",
+        "identity_fingerprint",
+        "revoked_at",
+        "reason",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "encryption_key_revocations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/encryption_key_revocation"
+      }
+    },
+    "encryption_policy": {
+      "title": "Encryption Policy",
+      "description": "Section 14.9.3. Also the shape of a tenant floor and a provider floor. mode applies to external traffic, and to internal traffic only when scope is always.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "none",
+            "optional",
+            "required"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "external",
+            "always"
+          ],
+          "default": "external"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "recipient_entry": {
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "enc": {
+          "$ref": "#/$defs/b64u_32",
+          "description": "HPKE encapsulated key, 32 bytes."
+        },
+        "wrapped_key": {
+          "$ref": "#/$defs/b64u_48",
+          "description": "HPKE ciphertext of the 32-byte content key plus 16-byte tag."
+        },
+        "role": {
+          "const": "archive",
+          "description": "The sender's own tenant archive (14.3.4). Only the sender's claim."
+        }
+      },
+      "required": [
+        "fingerprint",
+        "enc",
+        "wrapped_key"
+      ],
+      "additionalProperties": false
+    },
+    "encrypted_payload": {
+      "title": "Encrypted Payload",
+      "description": "Replaces payload on the wire in an amp/0.2 message. Covered by the outer signature through payload_hash. Section 14.5.3.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "encrypted"
+        },
+        "message": {
+          "const": "This message is end-to-end encrypted (AMP Section 14)."
+        },
+        "encrypted": {
+          "type": "object",
+          "properties": {
+            "suite": {
+              "$ref": "#/$defs/suite"
+            },
+            "recipients": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/recipient_entry"
+              },
+              "minItems": 1,
+              "maxItems": 16,
+              "uniqueItems": true,
+              "description": "Each fingerprint at most once. JSON Schema cannot check uniqueness by one field; recipients MUST (14.5.3)."
+            },
+            "ciphertext": {
+              "$ref": "#/$defs/base64url"
+            },
+            "attachment_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^att_[0-9]+_[a-f0-9]+$"
+              },
+              "maxItems": 10,
+              "uniqueItems": true
+            },
+            "sent_at": {
+              "$ref": "#/$defs/timestamp_utc",
+              "description": "Person senders only (13.3). The same string as the sealed sent_at."
+            },
+            "nonce": {
+              "type": "string",
+              "minLength": 22,
+              "description": "Person senders only (13.3): at least 128 random bits."
+            },
+            "key_commitment": {
+              "$ref": "#/$defs/b64u_32",
+              "description": "HKDF-Expand(prk, 'amp-e2e-v1 key commitment', 32) (14.5.3)."
+            }
+          },
+          "required": [
+            "suite",
+            "recipients",
+            "key_commitment",
+            "ciphertext"
+          ],
+          "additionalProperties": false,
+          "dependentRequired": {
+            "nonce": [
+              "sent_at"
+            ],
+            "sent_at": [
+              "nonce"
+            ]
+          }
+        }
+      },
+      "required": [
+        "type",
+        "message",
+        "encrypted"
+      ],
+      "additionalProperties": false
+    },
+    "sealed_content": {
+      "title": "Sealed Content",
+      "description": "The plaintext inside encrypted.ciphertext, before padding. The inner signature covers \"amp-e2e-v1-inner\\n\" + from|to|subject|priority|in_reply_to|sent_at|nonce|payload_hash. Section 14.5.2. payload is a v1 payload (message.schema.json) whose attachments MAY carry an encryption object. The plaintext MUST be canonical JSON (re-serialized bytes equal) with no duplicate keys.",
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "urgent",
+            "high",
+            "normal",
+            "low"
+          ]
+        },
+        "in_reply_to": {
+          "type": "string",
+          "pattern": "^msg_[0-9]+_[a-zA-Z0-9]+$",
+          "description": "Same pattern as envelope.in_reply_to in message.schema.json; it has no '|', so the inner canonical string splits one way only."
+        },
+        "sent_at": {
+          "$ref": "#/$defs/timestamp_utc"
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$",
+          "description": "16 fresh random bytes, base64url without padding. Makes every inner signature unique (14.5.2)."
+        },
+        "payload": {
+          "type": "object",
+          "description": "A v1 payload (message.schema.json definitions/payload); attachments MAY carry an encryption object.",
+          "properties": {
+            "type": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "message"
+          ]
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Person senders only. MUST equal envelope.key_id."
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/=]+$"
+        }
+      },
+      "required": [
+        "subject",
+        "priority",
+        "sent_at",
+        "nonce",
+        "payload",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "attachment_encryption": {
+      "title": "Attachment Encryption",
+      "description": "The encryption object on an attachment inside the sealed payload. Section 14.7.1.",
+      "type": "object",
+      "properties": {
+        "scheme": {
+          "const": "age-v1-payload"
+        },
+        "file_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$",
+          "description": "16-byte file key, base64url without padding."
+        },
+        "ciphertext_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ciphertext_digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "scheme",
+        "file_key",
+        "ciphertext_size",
+        "ciphertext_digest"
+      ],
+      "additionalProperties": false
+    },
+    "stored_e2e": {
+      "title": "Stored e2e Record",
+      "description": "security.e2e in a stored, decrypted message (14.6.1), or in a delivered message for provider-set fields (14.10).",
+      "type": "object",
+      "properties": {
+        "encrypted": {
+          "type": "boolean"
+        },
+        "internal": {
+          "type": "boolean",
+          "description": "Plaintext under the internal exemption (14.9.2)."
+        },
+        "suite": {
+          "$ref": "#/$defs/suite"
+        },
+        "recipient_key": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "archive_keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fingerprint"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "archived_to": {
+          "$ref": "#/$defs/fingerprint",
+          "description": "Archive key this client sent an archive record to (14.3.4)."
+        },
+        "unknown_keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fingerprint"
+          },
+          "minItems": 1,
+          "description": "recipients entries the recipient does not know (14.6)."
+        },
+        "sent_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$",
+          "description": "The sealed nonce, to verify the inner signature again."
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Person senders only: the sealed key_id."
+        },
+        "outer_signature": {
+          "type": "string"
+        },
+        "outer_payload_hash": {
+          "type": "string"
+        },
+        "ciphertext_sha256": {
+          "type": "string",
+          "description": "Base64 of SHA-256 over the decoded ciphertext bytes (14.6 step 10)."
+        },
+        "inner_signature_sha256": {
+          "type": "string",
+          "description": "Base64 of SHA-256 over the decoded inner signature bytes (14.6 step 10)."
+        },
+        "decrypted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Kept in history mode (14.6): shown, never acted on."
+        },
+        "provider_scanned": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string",
+          "enum": [
+            "signature_invalid",
+            "format_invalid",
+            "decryption_failed",
+            "binding_mismatch",
+            "replay",
+            "encryption_required"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "internal_providers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253
+      },
+      "uniqueItems": true,
+      "description": "/v1/info: names of other providers run by the same operator, inside this provider's internal boundary (14.9.2). Counts only when mutual."
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "UTC, exactly YYYY-MM-DDTHH:MM:SSZ."
+    },
+    "b64u_32": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "32 bytes, base64url without padding."
+    },
+    "b64u_48": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{64}$",
+      "description": "48 bytes, base64url without padding."
+    },
+    "archive_statement": {
+      "title": "Archive Statement",
+      "description": "Signed by a tenant key over \"amp-archive-key-v1\\n\" + JCS(all fields except signature). Delivered as archive_statement in GET /v1/agents/me, trusted only with a tenant key from the agent's local configuration or the operator's approval (14.3.4).",
+      "type": "object",
+      "properties": {
+        "archive_owner": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "key_algorithm": {
+          "const": "X25519"
+        },
+        "public_key": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "suite": {
+          "$ref": "#/$defs/suite"
+        },
+        "tenant_key_fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp_utc"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/timestamp_utc"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/=]+$"
+        }
+      },
+      "required": [
+        "archive_owner",
+        "address",
+        "key_algorithm",
+        "public_key",
+        "fingerprint",
+        "suite",
+        "tenant_key_fingerprint",
+        "created_at",
+        "expires_at",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "archive_record": {
+      "title": "Archive Record",
+      "description": "Sent by a client to its own tenant's archive (14.3.4).",
+      "type": "object",
+      "properties": {
+        "amp_archive": {
+          "const": "v1"
+        },
+        "envelope": {
+          "type": "object"
+        },
+        "payload": {
+          "$ref": "#/$defs/encrypted_payload"
+        },
+        "archive_wrap": {
+          "$ref": "#/$defs/archive_wrap"
+        }
+      },
+      "required": [
+        "amp_archive",
+        "envelope",
+        "payload",
+        "archive_wrap"
+      ],
+      "additionalProperties": false
+    },
+    "archive_wrap": {
+      "description": "The content key wrapped for the archive key in an archive record (14.3.4). A recipient entry without role.",
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "enc": {
+          "$ref": "#/$defs/b64u_32",
+          "description": "HPKE encapsulated key, 32 bytes."
+        },
+        "wrapped_key": {
+          "$ref": "#/$defs/b64u_48",
+          "description": "HPKE ciphertext of the 32-byte content key plus 16-byte tag."
+        }
+      },
+      "required": [
+        "fingerprint",
+        "enc",
+        "wrapped_key"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

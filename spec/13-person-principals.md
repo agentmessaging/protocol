@@ -53,7 +53,7 @@ The canonical signature string is unchanged ([04 - Messages](04-messages.md#cano
 | `sent_at` | string (RFC 3339) | When the device signed the message |
 | `nonce` | string | At least 128 random bits, base64url or hex |
 
-The canonical string stays the same; these fields are signed through `payload_hash`.
+The canonical string stays the same; these fields are signed through `payload_hash`. In an end-to-end encrypted message the payload is replaced, so they go in the visible `payload.encrypted` object instead ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1453-the-encrypted-payload-object), Draft).
 
 The provider that accepts a person's message MUST:
 
@@ -105,4 +105,4 @@ Clients SHOULD show a person sender distinctly from an agent, with its trust ver
 
 ---
 
-Previous: [12 - Notification and Wake](12-notification.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [12 - Notification and Wake](12-notification.md) | Next: [14 - End-to-End Encryption](14-end-to-end-encryption.md)
