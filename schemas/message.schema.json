@@ -25,11 +25,11 @@
     "required": ["payload"]
   },
   "then": {
-    "description": "Encrypted messages (14 - End-to-End Encryption): version amp/0.2, fixed subject, no visible in_reply_to, lowercase addresses.",
+    "description": "Encrypted messages (14 - End-to-End Encryption): version amp/0.2 or later, fixed subject, no visible in_reply_to, lowercase addresses.",
     "properties": {
       "envelope": {
         "properties": {
-          "version": { "const": "amp/0.2" },
+          "version": { "pattern": "^amp/(0\\.([2-9]|[1-9][0-9]+)|[1-9][0-9]*\\.[0-9]+)$", "description": "amp/0.2 or later." },
           "subject": { "const": "encrypted" },
           "from": { "pattern": "^[a-z0-9._-]+@[a-z0-9._-]+\\.[a-z0-9._-]+$" },
           "to": { "pattern": "^[a-z0-9._-]+@[a-z0-9._-]+\\.[a-z0-9._-]+$" }

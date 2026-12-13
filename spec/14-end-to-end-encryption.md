@@ -223,9 +223,11 @@ An agent publishes its bindings as an `encryption_keys` array. A party discovers
 
 1. its `expires_at` has passed;
 2. a signed **key revocation** (below) for it; or
-3. a fresh signed Agent Card whose `encryption_keys` no longer lists it.
+3. a **fresh** signed Agent Card whose `encryption_keys` no longer lists it. A card is fresh only if its `issued_at` ([02 - Identity](02-identity.md)) is later than both the `created_at` of the newest key the sender has used for the address and the time the sender recorded its pin for the address ([14.9.6](#1496-downgrade-protection)). The sender ignores any other card. An old card is still valid for up to 6 months, so without this rule a provider could replay a card that lists only an older key, or no key.
 
 If resolution no longer lists that key, or a provider reports it revoked, without one of these, the sender MUST treat the address as a pin conflict ([14.9.6](#1496-downgrade-protection)): it stops and asks its operator. It MUST NOT fall back to an older key and MUST NOT send plaintext.
+
+**After a revocation.** When a signed key revocation ends the newest key, the sender MAY move only to the `superseded_by` key, or to a key whose `created_at` is later than the revoked key's `created_at`. It MUST NOT move to a key with an earlier `created_at`. If resolution serves no such key (also when it does not serve the `superseded_by` key), the sender MUST treat the address as a pin conflict. A fresh Agent Card is the only signed way to name an older key again.
 
 **Key revocation object.** An agent revokes one of its encryption keys with a statement signed by its identity key. It does not need the revoked private key, so it works after a key loss.
 
@@ -461,7 +463,7 @@ The encrypted payload replaces `payload` on the wire. It is a JSON object with t
 | `encrypted.ciphertext` | string | Yes | ChaCha20-Poly1305 ciphertext of the padded sealed content, tag included |
 | `encrypted.attachment_ids` | array | No | IDs of `provider` attachments this message uses ([14.7](#147-attachments-normative)), each once. Visible so the provider can apply its attachment rules |
 | `encrypted.sent_at` | string | Person only | The sealed `sent_at`, the same string, REQUIRED for a person sender, so its provider can apply the [13.3](13-person-principals.md#133-sending-as-a-person-normative) replay check. Other senders omit it |
-| `encrypted.nonce` | string | Person only | The [13.3](13-person-principals.md#133-sending-as-a-person-normative) nonce, REQUIRED for a person sender |
+| `encrypted.nonce` | string | Person only | The [13.3](13-person-principals.md#133-sending-as-a-person-normative) nonce, REQUIRED for a person sender. It is separate from the `nonce` in the sealed content ([14.5.2](#1452-sealed-content-and-the-inner-signature)) |
 
 Nothing else is allowed in the object. Each fingerprint MUST appear in at most one `recipients` entry. (JSON Schema cannot check this; a recipient MUST.)
 
@@ -547,7 +549,7 @@ The sender computes `payload_hash` over the canonical JSON of the encrypted payl
 
 A recipient MUST do these steps in order. A step that fails stops processing. The message is then `untrusted`, its content MUST NOT be presented to a model, and the reason is recorded in `security.e2e.error`.
 
-**When the steps run.** The recipient runs the steps once, when the message enters its own store (intake), and stores the result in `security`. A later reader uses the stored result and does not run step 9 or 10 again. Intake is done by the agent's own runtime, inside its trust boundary: its client, its gateway ([10](10-local-bus.md)), or the device of a person. If intake happens later than arrival (for example, an agent that was hibernated reads its relay queue), step 9b uses the time the agent's own runtime first received the message, recorded in `local.received_at`. A time set by a provider never counts for step 9b.
+**When the steps run.** The recipient runs the steps once, when the message enters its own store (intake), and stores the result in `security`. A later reader uses the stored result and does not run step 9 or 10 again. Intake is done by the agent's own runtime, inside its trust boundary: its client, its gateway ([10](10-local-bus.md)), or the device of a person. If intake happens later than arrival (for example, an agent that was hibernated reads its relay queue), step 9b uses the time the agent's own runtime first received the message, recorded in `local.received_at`. A time set by a remote provider never counts for step 9b. One exception: a local provider for which the agent's configuration has `operator_run: true` ([14.9.2](#1492-internal-and-external-traffic)) and that writes the inbox file on the same host is inside the trust boundary, so its `local.received_at` counts. Then same-host mail to a hibernated agent does not go into history mode.
 
 | Step | Check | Failure reason |
 |---|---|---|
@@ -853,13 +855,13 @@ Messages from `_provider` are always accepted as plaintext.
 
 An active attacker (a provider on the path, or anyone who can change resolution) can try to make a sender send plaintext. It can hide the recipient's keys, remove `e2ee:v1`, change `encryption_policy`, or try to make an outside address look internal. These rules limit that:
 
-1. **Pin encryption capability.** When a sender has once verified a binding for an address, it records "encryption-capable" next to the pinned identity fingerprint ([07 - Security](07-security.md#identity-conflict-detection)). It also records the recipient's published policy and the class (internal or external) it found. If later resolution shows no valid key, no `e2ee:v1`, or a weaker published policy, the sender MUST NOT fall back to plaintext on its own. Resolution answers are not signed, so only a signed Agent Card can show a deliberate change. It MUST treat the address like a key conflict: stop and ask the operator, or wait for an Agent Card that shows the change. This rule applies whenever the sender would encrypt if keys were present (S is `optional` or `required`), or the pinned policy was `required` for the class. A recipient that stops encryption on purpose shows it with a fresh signed Agent Card that has no key in `encryption_keys`.
+1. **Pin encryption capability.** When a sender has once verified a binding for an address, it records "encryption-capable" next to the pinned identity fingerprint ([07 - Security](07-security.md#identity-conflict-detection)). It also records the recipient's published policy and the class (internal or external) it found. If later resolution shows no valid key, no `e2ee:v1`, or a weaker published policy, the sender MUST NOT fall back to plaintext on its own. Resolution answers are not signed, so only a fresh signed Agent Card ([14.3.3](#1433-publishing-and-discovery)) can show a deliberate change. It MUST treat the address like a key conflict: stop and ask the operator, or wait for a fresh Agent Card that shows the change. The sender records the time of the pin, which the freshness test uses. This rule applies whenever the sender would encrypt if keys were present (S is `optional` or `required`), or the pinned policy was `required` for the class. A recipient that stops encryption on purpose shows it with a fresh signed Agent Card that has no key in `encryption_keys`.
 2. **The class cannot be faked from outside.** Only the sender's own provider can make an address internal, and only for names in its own namespace ([14.9.2](#1492-internal-and-external-traffic)). An address pinned as external that later looks internal is a conflict under rule 1. The sender MUST NOT send it plaintext until its operator confirms. So the internal exemption never opens a way around rule 1 for outside mail.
 3. **The recipient enforces its own policy** ([14.9.5](#1495-plaintext-messages-at-the-recipient)). A downgrade then fails visibly, not silently.
 4. **Providers enforce known policy.** The recipient's provider refuses plaintext that the recipient's effective policy forbids. The sender's provider refuses plaintext that its floor or the sender's effective policy forbids, and refuses an `internal_only` message that would leave its boundary.
 5. **Suite downgrade.** The suite is named in the signed binding and in the outer-signed payload, and is bound into the key schedule by HPKE. A sender MUST use the strongest suite that both it and the recipient's newest binding support.
 6. **Version downgrade.** `envelope.version` is not signed in v1. Changing it does not help an attacker: the outer signature fixes `payload.type: "encrypted"`, and a recipient MUST reject an `encrypted` payload under `amp/0.1`.
-7. **Key rollback.** A sender never goes back from the newest key it has used for an address to an older key, unless the identity key signs the change: a key revocation or a fresh Agent Card ([14.3.3](#1433-publishing-and-discovery)). A provider that holds a leaked older key so cannot bring it back by dropping the newest key or by listing it on the unsigned revocation list.
+7. **Key rollback.** A sender never goes back from the newest key it has used for an address to a key with an earlier `created_at`, unless a fresh Agent Card names it ([14.3.3](#1433-publishing-and-discovery)). A signed key revocation moves the sender only to the `superseded_by` key or to a newer key; if none is served, the address is a pin conflict. A provider that holds a leaked older key so cannot bring it back by dropping the newest key or by listing it on the unsigned revocation list.
 
 ### 14.9.7 Refusal codes
 
@@ -1149,6 +1151,9 @@ This section lists what `tests/test-vectors.json` gets when this section leaves 
 | A pinned external address later looks internal | sender stops (no plaintext fallback) |
 | Newest key dropped from resolution, or on the provider revocation list, with no signed key revocation or new Agent Card | sender stops (pin conflict; no fallback to the older key) |
 | Signed key revocation of the newest key with `superseded_by` | sender uses the new key |
+| Signed key revocation of the newest key; resolution serves only an older key | sender stops (pin conflict) |
+| Signed key revocation names a `superseded_by` key that resolution does not serve | sender stops (pin conflict) |
+| Agent Card with `issued_at` before the pin or before the newest key's `created_at` | card ignored |
 | Key revocation signed by another identity key | revocation ignored |
 | Archive record from an agent of another tenant | archive refuses it |
 | Archive record whose `to` is not the archive | accepted as an archive copy; never presented as a message to the archive |
