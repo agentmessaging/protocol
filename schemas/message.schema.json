@@ -162,9 +162,16 @@
           "items": {
             "$ref": "#/definitions/attachment"
           }
+        },
+        "encrypted": {
+          "type": "object",
+          "description": "Present only when type is 'encrypted': the end-to-end encrypted payload of AMP spec section 14 (Draft), with envelope version amp/0.2 or later. Its contents are checked by encryption.schema.json (encrypted_payload)."
         }
       },
       "required": ["type", "message"],
+      "if": { "properties": { "type": { "const": "encrypted" } }, "required": ["type"] },
+      "then": { "required": ["encrypted"], "not": { "anyOf": [{ "required": ["context"] }, { "required": ["attachments"] }] } },
+      "else": { "not": { "required": ["encrypted"] } },
       "additionalProperties": false
     },
     "attachment": {
@@ -248,6 +255,18 @@
           "type": "string",
           "description": "ISO 8601 expiration timestamp. Must be at least 7 days from upload time for relay queue compatibility. Providers must not modify this field after routing.",
           "format": "date-time"
+        },
+        "encryption": {
+          "type": "object",
+          "description": "Only inside the sealed payload of an end-to-end encrypted message (AMP spec section 14.7, Draft). The file is stored encrypted with the age v1 payload format; size and digest above are of the plaintext.",
+          "properties": {
+            "scheme": { "type": "string", "enum": ["age-v1-payload"] },
+            "file_key": { "type": "string", "pattern": "^[A-Za-z0-9_-]{22}$", "description": "16-byte file key, base64url without padding." },
+            "ciphertext_size": { "type": "integer", "minimum": 0 },
+            "ciphertext_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+          },
+          "required": ["scheme", "file_key", "ciphertext_size", "ciphertext_digest"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -310,6 +329,18 @@
           "type": "string",
           "description": "Optional time-limited download link minted by the sender. Short-lived; not part of the object's identity.",
           "format": "uri"
+        },
+        "encryption": {
+          "type": "object",
+          "description": "Only inside the sealed payload of an end-to-end encrypted message (AMP spec section 14.7, Draft). The file is stored encrypted with the age v1 payload format; size and digest above are of the plaintext.",
+          "properties": {
+            "scheme": { "type": "string", "enum": ["age-v1-payload"] },
+            "file_key": { "type": "string", "pattern": "^[A-Za-z0-9_-]{22}$", "description": "16-byte file key, base64url without padding." },
+            "ciphertext_size": { "type": "integer", "minimum": 0 },
+            "ciphertext_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+          },
+          "required": ["scheme", "file_key", "ciphertext_size", "ciphertext_digest"],
+          "additionalProperties": false
         }
       },
       "required": [

@@ -168,6 +168,8 @@ X-AMP-Timestamp: 1706648400
 }
 ```
 
+The body MAY also carry `"options": { "internal_only": true }`. The forwarding provider sets it on plaintext sent under the internal exemption of [14 - End-to-End Encryption](14-end-to-end-encryption.md#1492-internal-and-external-traffic) (Draft). The receiving provider MUST refuse such a message with `recipient_not_internal` if the recipient is not an agent it hosts, or if the forwarding provider is not in its own `internal_providers`.
+
 Receiving providers SHOULD NOT trust `scan_status` in federated attachment metadata. Providers SHOULD independently scan attachment files from originating URLs before delivery, or at minimum flag federated attachments as `trust: external`.
 
 ### Provider Authentication
@@ -217,7 +219,7 @@ The receiving provider:
 }
 ```
 
-A receiving provider that supports end-to-end encryption may also answer `encryption_required`, `encryption_key_invalid` or `archive_required` ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1497-refusal-codes), Draft). The sender's provider returns the code to the sender.
+A receiving provider that supports end-to-end encryption may also answer `encryption_required`, `encryption_key_invalid` or `recipient_not_internal` ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1497-refusal-codes), Draft). The sender's provider returns the code to the sender.
 
 ## Attachment Federation
 

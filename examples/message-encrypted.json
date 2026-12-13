@@ -17,19 +17,19 @@
       "suite": "amp-e2e-v1",
       "recipients": [
         {
-          "fingerprint": "SHA256:placeholderBobEncryptionKeyFingerprint=",
-          "enc": "placeholder_hpke_encapsulated_key_32_bytes",
-          "wrapped_key": "placeholder_hpke_wrapped_content_key_48_bytes"
+          "fingerprint": "SHA256:Qm9iRW5jcnlwdGlvbktleVR3bzIwMjYxMjAxYWI=",
+          "enc": "x5OfDyWvQpIcUPmulftT47JIvai3afjS2pszuQVuBwY",
+          "wrapped_key": "r8HmfxVxu_Q_A16Pkdz1xtbZcK0SbW5IEimaYrOgJD6G609gAyHJWAHK0flR1Ya8"
         },
         {
-          "fingerprint": "SHA256:placeholderBetaTenantArchiveKeyFingerprint=",
-          "enc": "placeholder_hpke_encapsulated_key_32_bytes_archive",
-          "wrapped_key": "placeholder_hpke_wrapped_content_key_48_bytes_archive",
+          "fingerprint": "SHA256:QWNtZUFyY2hpdmVLZXlGaW5nZXJwcmludDIwMjYxMg==",
+          "enc": "e9WQUSfgL-fNGS-FfcQ3YPAWBooAqF0To1ymPP_aLM0",
+          "wrapped_key": "2FUkY6jddLafKpiW76veg-q5iFh8x9OyUFky0ZQsNWrGOhoG97xdgX7LWaGiW6Kl",
           "role": "archive"
         }
       ],
-      "key_commitment": "placeholder_hkdf_key_commitment_32_bytes",
-      "ciphertext": "placeholder_chacha20poly1305_ciphertext_of_padded_sealed_content",
+      "key_commitment": "iCVtKaK7Lb5rarPuP-xYi49kZdXlvrfT46tnTUglK44",
+      "ciphertext": "gIkoPQV4agpANKVJe_tqd10dTSGjpWDyBp5WK2HerHr93ZTm3RbmbgiCGHXJF8bMgxLT_Izv2X-t6DV17dhiTdKemW8U4sOCLnloh9NNmeVLE55IZdq25OuWIOoPm-8bJWA5HgPq_yHPOIuwYZLXoEWE2AGpTAqkxaPTlu3V68YxEOTcqG5u-IF2R5medEM5eAVZs8yZp81y7oraXf_CJvMHB40mXZh1mlcxx8f7lshQnTtE8ySzUdW8tXR90y-UTUjV2jCaXlFRseyIoOSVGmFB81QK5r0yVMmvn1K3yB1kCGVn8XGdIz8SGutwS-Tb4O64Y7YAr9nXPQ_5lPash-ZJMNC3tQFTGudtPn1dNxgcgHw8D9tdYH_3ZP87EdvW_b_BuayL0XUUNfAnAuTgmpIA15E_Hexgl7mnF3fIDv0TREJLA19oFA8YTvgf6gD7dcYb8EKpnpm701bnyzbsxUeO_ksrlqNyx3suZI5QF9LcWOavNxxsXIfS63sOnTYz",
       "attachment_ids": [
         "att_1765620000_c0ffee"
       ]

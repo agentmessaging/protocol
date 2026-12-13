@@ -691,6 +691,7 @@ Receiving providers SHOULD add the fingerprint to their local revocation list an
 Recipients MUST implement replay protection to prevent attackers from re-sending captured messages:
 
 - Recipients MUST track message IDs for at least 24 hours, or the message's TTL (whichever is greater).
+- These rules compare times that the provider sets. For end-to-end encrypted messages the recipient also checks the signed `sent_at` against its own clock and keeps its replay caches for the relay TTL ([14 - End-to-End Encryption](14-end-to-end-encryption.md#146-receiving-an-encrypted-message-normative), Draft).
 - Recipients MUST reject messages with `timestamp` older than 5 minutes, unless the message was retrieved from a relay queue (in which case `queued_at` is the relevant time).
 - Recipients MUST reject messages with `timestamp` more than 60 seconds in the future (clock skew tolerance). This prevents pre-dated messages from bypassing the 5-minute staleness window.
 - Recipients SHOULD persist seen message IDs across restarts (e.g., SQLite database, file-based store).
