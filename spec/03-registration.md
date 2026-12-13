@@ -87,6 +87,7 @@ Content-Type: application/json
 | `delivery.webhook_secret` | string | Secret for webhook signature |
 | `delivery.prefer_websocket` | boolean | Try WebSocket before webhook |
 | `metadata` | object | Arbitrary metadata |
+| `key_delivery` | string | `"response"` (default) or `"claim"`. With `"claim"` the response carries no `api_key` and the agent claims one by proving possession of its key. Only from providers that advertise `claim-key:v1` ([15 - Claim Key](15-claim-key.md)) |
 
 ## Registration Response
 
@@ -111,7 +112,7 @@ Content-Type: application/json
 
 ### Important Notes
 
-- **`api_key`** is shown ONLY ONCE. Store it securely.
+- **`api_key`** is shown ONLY ONCE. Store it securely. With `"key_delivery": "claim"` it is absent ([15](15-claim-key.md#155-registration-with-key_delivery-normative)).
 - **`agent_id`** is internal; use `address` for messaging.
 - **`short_address`** can be used if unique within provider.
 - **`tenant`** is a human-readable alias for `tenant_id`. Both MUST be present in the response.
@@ -540,7 +541,7 @@ Response:
 }
 ```
 
-The previous key remains valid for 24 hours to allow graceful migration.
+The previous key MAY remain valid for a provider-defined time, from 0 (it stops working at once) up to 24 hours, to allow graceful migration. `previous_key_valid_until` MUST be the true time the previous key stops working.
 
 ### Key Revocation
 
@@ -555,7 +556,7 @@ Response:
 }
 ```
 
-After revocation, the agent must re-register to get a new key, proving possession of its private key (see [Registering an Existing Name](#registering-an-existing-name-normative)).
+After revocation, the agent must re-register to get a new key, proving possession of its private key (see [Registering an Existing Name](#registering-an-existing-name-normative)). On a provider that advertises `claim-key:v1`, it can instead [claim](15-claim-key.md) a new key with a signed challenge; this also works when the key is lost, but not when the identity key itself is on the revocation list.
 
 ## Updating Registration
 
