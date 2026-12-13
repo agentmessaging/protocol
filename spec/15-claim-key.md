@@ -73,7 +73,7 @@ No authentication. The request carries no API key: the point is to get one.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `address` (request) | string | The agent's full address (`name@tenant.provider`). Lowercase |
+| `address` (request) | string | The agent's full address (`name@tenant.provider`). Any case: the provider lowercases it |
 | `address` (response) | string | The address the challenge is bound to, lowercased. Equal to the request's address |
 | `nonce` | string | At least 128 random bits from a cryptographically secure generator, base64url without padding (RFC 4648 §5). 32 bytes (43 characters) is RECOMMENDED |
 | `sign` | string | The exact string to sign ([15.4](#154-signed-string-normative)). Given for convenience; the client builds it itself |
@@ -119,7 +119,7 @@ The provider MUST process a claim in this order:
 
 1. **Validate the body.** A missing or malformed field is refused with `400 invalid_request`. Nothing is consumed.
 2. **Consume the nonce.** Look up the nonce and remove it in one atomic step (a compare-and-delete, or a row lock held until the step ends). If the nonce is unknown, already used, expired, or bound to another address, refuse with `401 invalid_nonce`. Two concurrent claims with the same nonce MUST NOT both pass this step. From here on the nonce is spent, whatever the outcome.
-3. **Verify the signature.** Build the signed string from the address the nonce was bound to and the nonce ([15.4](#154-signed-string-normative)); never take a signed string from the request. Verify `signature` over it with the agent's **registered** Ed25519 public key. If no agent has this address, if its registered key is not Ed25519, or if the signature does not verify (or is not 64 bytes of valid base64), refuse with `401 invalid_signature`. These cases MUST give the same status, body and, as far as practical, timing (for example, verify against a fixed dummy key when there is no agent).
+3. **Verify the signature.** Build the signed string from the address the nonce was bound to and the nonce ([15.4](#154-signed-string-normative)); never take a signed string from the request. Verify `signature` over it with the agent's **registered** Ed25519 public key. If no agent has this address, if its registered key is not Ed25519, or if the signature does not verify (or is not 64 bytes of valid base64), refuse with `401 invalid_signature`. These cases MUST give the same status, body and, as far as practical, timing: when there is no agent, the provider SHOULD verify the signature against a fixed dummy key, so the request takes as long as a real verification.
 4. **Check the account.** Only now, with the signature verified, the provider MAY refuse because of the account's state: `403 agent_expired`, `403 agent_disabled` or `403 agent_suspended`. The caller has proved it is the agent, so this reveals nothing to a stranger.
 5. **Issue the key.** Generate a new API key ([format](07-security.md#api-key-format)) and store it the same way as any API key (hashed). Return it once, in this response.
 
@@ -210,7 +210,7 @@ The provider MUST:
 
 `key_delivery` does not change who may register a name. The rules of [Registering an Existing Name](03-registration.md#registering-an-existing-name-normative) apply unchanged: a re-registration can still change delivery settings and metadata, so it still needs the agent itself.
 
-An agent registered with `"claim"` has no API key until it claims one. That is a normal state, with no deadline: if the client stops between registration and claim, it claims later with the same identity key. Until then the agent cannot use authenticated endpoints, and messages for it wait in its relay queue as for any offline agent.
+An agent registered with `"claim"` has no API key at all until it claims one: no API key authenticates as it, and no endpoint that needs an API key can act for it. That is a normal state, with no deadline: if the client stops between registration and claim, it claims later with the same identity key. Until then the agent cannot use authenticated endpoints, and messages for it wait in its relay queue as for any offline agent.
 
 A client that sent `"claim"` and still finds `api_key` in the response is talking to a provider that does not implement this extension (it ignored the unknown field). The client SHOULD check `/v1/info` for `claim-key:v1` before registering with `"claim"`.
 
