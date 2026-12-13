@@ -89,7 +89,7 @@ When `"principals:person"` is listed, the provider supports people as senders: p
 
 When `"quarantine:policy"` is listed, the provider may hold messages for approval under its own policy (reason `policy`), names `reviewers`, accepts decisions from them by REST or by signed message, and signs [provider notices](07-security.md#provider-notices-normative) with its provider key (see [07 - Security, Policy Holds](07-security.md#policy-holds-normative)).
 
-When `"e2ee:v1"` is listed, the provider supports end-to-end encrypted payloads: it verifies and serves `encryption_keys` bindings, routes `encrypted` payloads unchanged, treats `encrypted.attachment_ids` as attachment references and returns the encryption refusal codes (see [14 - End-to-End Encryption](14-end-to-end-encryption.md), Draft).
+When `"e2ee:v1"` is listed, the provider supports end-to-end encrypted payloads: it verifies and serves `encryption_keys` bindings, routes `encrypted` payloads unchanged, treats `encrypted.attachment_ids` as attachment references and returns the encryption refusal codes (see [14 - End-to-End Encryption](14-end-to-end-encryption.md), Draft). Such a provider MAY list in `internal_providers` the other providers that the same operator runs; it sets `internal: true` in resolution only for addresses inside its internal boundary ([14.9.2](14-end-to-end-encryption.md#1492-internal-and-external-traffic)).
 
 When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see [04 - Messages](04-messages.md#afp-attachments)). It never stores or scans them, so `attachment_limits` does not apply to them.
 
@@ -327,6 +327,7 @@ Response: 200 OK
 
 > **Options:** The optional `options` object controls delivery behavior. Currently supported fields:
 > - `receipt` (boolean): When `true`, the sender requests a delivery receipt from the recipient's provider. See [Section 05 - Delivery Receipts](05-routing.md#delivery-receipts) for receipt format and behavior.
+> - `internal_only` (boolean): When `true`, the provider MUST NOT deliver the message outside its internal boundary, and refuses with `422 recipient_not_internal` if the recipient is outside it. A sender sets it on plaintext it sends under the internal exemption of [14 - End-to-End Encryption](14-end-to-end-encryption.md#1492-internal-and-external-traffic) (Draft).
 
 > **Request Format Variants:** There are three contexts where message data is serialized differently:
 > 1. **REST `/v1/route`** (above): Flat body with `to`, `subject`, `payload`, `signature` at the top level. The server adds `from`, `id`, `timestamp` to form the full envelope.
@@ -1083,10 +1084,12 @@ The server MUST close the connection if no valid `auth` message is received with
 | `quarantine_expired` | 410 | Quarantine entry has expired and can no longer be approved |
 | `quarantine_decided` | 409 | Quarantine entry was already approved or rejected |
 | `timestamp_future` | 400 | Message timestamp is too far in the future |
-| `encryption_required` | 403 | The recipient accepts only end-to-end encrypted payloads ([14](14-end-to-end-encryption.md#1495-refusal-codes)) |
+| `encryption_required` | 403 | Policy (the recipient's, the sender's, a tenant floor or a provider floor) requires an end-to-end encrypted payload for this message, and it was plaintext ([14](14-end-to-end-encryption.md#1497-refusal-codes)) |
 | `encryption_not_allowed` | 403 | Provider or tenant policy does not allow an encrypted payload on this route |
 | `encryption_not_supported` | 422 | This provider or the recipient's provider does not support `e2ee:v1` |
 | `encryption_key_invalid` | 422 | A recipient encryption key is unknown, expired or revoked, or an uploaded key binding does not verify |
+| `archive_required` | 422 | The recipient's tenant archives encrypted mail, and the message or key list has no entry for its archive key |
+| `recipient_not_internal` | 422 | The message has `options.internal_only`, but the recipient is outside the provider's internal boundary |
 | `request_too_large` | 413 | Request body exceeds 1 MB limit |
 | `internal_error` | 500 | Server error |
 

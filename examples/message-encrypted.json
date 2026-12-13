@@ -7,7 +7,7 @@
     "subject": "encrypted",
     "priority": "normal",
     "timestamp": "2026-12-13T10:00:01Z",
-    "signature": "base64_outer_signature_over_from|to|encrypted|normal||payload_hash",
+    "signature": "T3V0ZXJTaWduYXR1cmVQbGFjZWhvbGRlcg==",
     "thread_id": "msg_1765620000_dd44ee"
   },
   "payload": {
@@ -20,10 +20,19 @@
           "fingerprint": "SHA256:placeholderBobEncryptionKeyFingerprint=",
           "enc": "placeholder_hpke_encapsulated_key_32_bytes",
           "wrapped_key": "placeholder_hpke_wrapped_content_key_48_bytes"
+        },
+        {
+          "fingerprint": "SHA256:placeholderBetaTenantArchiveKeyFingerprint=",
+          "enc": "placeholder_hpke_encapsulated_key_32_bytes_archive",
+          "wrapped_key": "placeholder_hpke_wrapped_content_key_48_bytes_archive",
+          "role": "archive"
         }
       ],
+      "key_commitment": "placeholder_hkdf_key_commitment_32_bytes",
       "ciphertext": "placeholder_chacha20poly1305_ciphertext_of_padded_sealed_content",
-      "attachment_ids": ["att_1765620000_c0ffee"]
+      "attachment_ids": [
+        "att_1765620000_c0ffee"
+      ]
     }
   }
 }

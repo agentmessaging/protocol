@@ -1088,7 +1088,7 @@ If a private key is compromised:
 
 ## End-to-End Encryption (v2)
 
-End-to-end encryption of the payload is specified as an optional extension in [14 - End-to-End Encryption](14-end-to-end-encryption.md) (Draft, capability `e2ee:v1`). It uses HPKE (RFC 9180) with X25519 to wrap a per-message key for each recipient key, a separate X25519 encryption key bound to the identity key, and a "sign, encrypt, sign" order so that providers keep their existing signature checks. The sketch below was the original plan; Section 14 replaces it.
+End-to-end encryption of the payload is specified as an optional extension in [14 - End-to-End Encryption](14-end-to-end-encryption.md) (Draft, capability `e2ee:v1`). It uses HPKE (RFC 9180) with X25519 to wrap a per-message key for each recipient key, a separate X25519 encryption key bound to the identity key, and a "sign, encrypt, sign" order so that providers keep their existing signature checks. Mail inside one provider can stay plaintext under policy, so provider scanning keeps working there. The sketch below was the original plan; Section 14 replaces it.
 
 ```
 Sender                                 Recipient

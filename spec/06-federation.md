@@ -217,6 +217,8 @@ The receiving provider:
 }
 ```
 
+A receiving provider that supports end-to-end encryption may also answer `encryption_required`, `encryption_key_invalid` or `archive_required` ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1497-refusal-codes), Draft). The sender's provider returns the code to the sender.
+
 ## Attachment Federation
 
 When forwarding messages with attachments across providers, special handling is required to ensure recipients can download files.
