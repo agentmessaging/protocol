@@ -91,6 +91,8 @@ When `"quarantine:policy"` is listed, the provider may hold messages for approva
 
 When `"e2ee:v1"` is listed, the provider supports end-to-end encrypted payloads: it verifies and serves `encryption_keys` bindings and signed `encryption_key_revocations` (in registration, `PATCH /v1/agents/me`, resolution and the Agent Card), routes `encrypted` payloads unchanged, treats `encrypted.attachment_ids` as attachment references and returns the encryption refusal codes (see [14 - End-to-End Encryption](14-end-to-end-encryption.md), Draft). Such a provider MAY list in `internal_providers` the other providers that the same operator runs; the listing counts only when the other provider lists it too. It sets `internal: true` in resolution only for addresses inside its internal boundary, never across tenants of different operators, and removes `internal` from answers it passes on from other providers ([14.9.2](14-end-to-end-encryption.md#1492-internal-and-external-traffic)).
 
+When `"claim-key:v1"` is listed, the provider issues API keys against a signed one-time challenge (`POST /v1/auth/claim-key/challenge`, `POST /v1/auth/claim-key`) and accepts `key_delivery` in registration (see [15 - Claim Key](15-claim-key.md)).
+
 When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see [04 - Messages](04-messages.md#afp-attachments)). It never stores or scans them, so `attachment_limits` does not apply to them.
 
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
@@ -146,6 +148,7 @@ For a name that already exists, the public key alone is not enough. The request 
 |-------|------|----------|-------------|
 | `proof` | string | No | Proof of possession of the registered key, for a name that already exists ([construction](03-registration.md#proof-of-possession)) |
 | `reset` | boolean | No | Administrator only: replace the key of an existing name ([Administrator Reset](03-registration.md#administrator-reset)) |
+| `key_delivery` | string | No | `claim-key:v1` only. `"response"` (default) or `"claim"`: no API key in the response, the agent [claims](15-claim-key.md#155-registration-with-key_delivery-normative) one. Echoed in the response |
 
 ### Agent Management
 
@@ -858,6 +861,44 @@ Response: 200 OK
 }
 ```
 
+#### Claim API Key
+
+Optional (`claim-key:v1`). No authentication: the agent proves possession of its registered identity key. Full rules in [15 - Claim Key](15-claim-key.md).
+
+```http
+POST /v1/auth/claim-key/challenge
+Content-Type: application/json
+
+{ "address": "backend-architect@acme.amp.example.com" }
+
+Response: 200 OK
+{
+  "address": "backend-architect@acme.amp.example.com",
+  "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "sign": "amp-claim-key:v1|backend-architect@acme.amp.example.com|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "expires_at": "2026-12-13T10:05:00Z"
+}
+```
+
+```http
+POST /v1/auth/claim-key
+Content-Type: application/json
+
+{
+  "address": "backend-architect@acme.amp.example.com",
+  "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "signature": "<base64 Ed25519 signature over sign>"
+}
+
+Response: 200 OK
+{
+  "address": "backend-architect@acme.amp.example.com",
+  "api_key": "amp_live_sk_..."
+}
+```
+
+The new key replaces every previous API key of the agent at once ([15.3.1](15-claim-key.md#1531-the-previous-key)).
+
 #### Revoke API Key
 
 ```http
@@ -1057,6 +1098,10 @@ The server MUST close the connection if no valid `auth` message is received with
 | `unauthorized` | 401 | Missing or invalid API key |
 | `proof_required` | 401 | The name is registered with this key; prove possession of it ([03](03-registration.md#registering-an-existing-name-normative)) |
 | `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used |
+| `invalid_nonce` | 401 | Claim-key nonce is unknown, expired, already used, or issued for another address ([15](15-claim-key.md#156-errors-normative)) |
+| `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished) |
+| `agent_expired` | 403 | Claim key: the agent's registration has expired (only after a valid signature) |
+| `agent_disabled` | 403 | Claim key: the agent is disabled (only after a valid signature) |
 | `forbidden` | 403 | Insufficient permissions |
 | `not_found` | 404 | Resource not found |
 | `name_taken` | 409 | Agent name already exists |
@@ -1099,6 +1144,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `POST /v1/route` | 60/min |
 | `GET /v1/messages/pending` | 30/min |
 | `POST /v1/register` | 10/min |
+| `POST /v1/auth/claim-key/challenge` | 10/min per client IP and per address |
+| `POST /v1/auth/claim-key` | 10/min per client IP and per address |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |

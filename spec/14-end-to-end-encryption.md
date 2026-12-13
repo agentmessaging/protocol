@@ -963,7 +963,7 @@ Several v1 features need the provider to read the payload. With an encrypted pay
 ### 11 - Token Exchange
 
 - No change to the grant. An encryption key MUST NOT be used for a proof of possession, and an auth server MUST NOT accept one. Auth servers ignore `encryption_keys` in an Agent Card.
-- The domain separators `amp-encryption-key-v1`, `amp-encryption-revoke-v1`, `amp-e2e-v1-inner`, `amp-archive-key-v1`, `aid-token-exchange` and `amp-register-proof` keep every signature to one use.
+- The domain separators `amp-encryption-key-v1`, `amp-encryption-revoke-v1`, `amp-e2e-v1-inner`, `amp-archive-key-v1`, `aid-token-exchange`, `amp-register-proof` and `amp-claim-key:v1|` ([15](15-claim-key.md)) keep every signature to one use.
 
 ### 12 - Notification and Wake
 
@@ -1242,4 +1242,4 @@ Sources were checked on 2026-12-13. Each row says what the source teaches and wh
 
 ---
 
-Previous: [13 - Person Principals](13-person-principals.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [13 - Person Principals](13-person-principals.md) | Next: [15 - Claim Key](15-claim-key.md)
