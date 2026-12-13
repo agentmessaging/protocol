@@ -541,7 +541,7 @@ Response:
 }
 ```
 
-The previous key remains valid for 24 hours to allow graceful migration.
+The previous key MAY remain valid for a provider-defined time, from 0 (it stops working at once) up to 24 hours, to allow graceful migration. `previous_key_valid_until` MUST be the true time the previous key stops working.
 
 ### Key Revocation
 

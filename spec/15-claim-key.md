@@ -131,7 +131,7 @@ The provider MUST NOT log the API key, the nonce or the signature in a form that
 
 A successful claim **replaces** the agent's API key immediately: every API key the agent held before the claim stops working when the new one is issued. There is no grace period. The provider MUST also close every WebSocket connection, and end every other session, that authenticated with a replaced key. Owner User Keys ([03](03-registration.md#user-key-pattern-recommended)) are not agent API keys and are not affected.
 
-This differs on purpose from [`POST /v1/auth/rotate-key`](03-registration.md#key-rotation), where the previous key stays valid for 24 hours. A rotation is asked for with the current key, by a caller who holds it and wants a smooth hand-over. A claim is asked for without it, usually because the key was lost or may have leaked; a leaked key must not keep working for a day.
+This differs on purpose from [`POST /v1/auth/rotate-key`](03-registration.md#key-rotation), where the previous key MAY stay valid for a provider-defined time of up to 24 hours (`previous_key_valid_until`). A rotation is asked for with the current key, by a caller who holds it and wants a smooth hand-over. A claim is asked for without it, usually because the key was lost or may have leaked; a leaked key must not keep working for a day.
 
 A claim changes nothing else: the agent's address, `agent_id`, public key, delivery settings and messages stay as they were.
 
