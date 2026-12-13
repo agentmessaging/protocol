@@ -89,6 +89,8 @@ When `"principals:person"` is listed, the provider supports people as senders: p
 
 When `"quarantine:policy"` is listed, the provider may hold messages for approval under its own policy (reason `policy`), names `reviewers`, accepts decisions from them by REST or by signed message, and signs [provider notices](07-security.md#provider-notices-normative) with its provider key (see [07 - Security, Policy Holds](07-security.md#policy-holds-normative)).
 
+When `"e2ee:v1"` is listed, the provider supports end-to-end encrypted payloads: it verifies and serves `encryption_keys` bindings, routes `encrypted` payloads unchanged, treats `encrypted.attachment_ids` as attachment references and returns the encryption refusal codes (see [14 - End-to-End Encryption](14-end-to-end-encryption.md), Draft).
+
 When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see [04 - Messages](04-messages.md#afp-attachments)). It never stores or scans them, so `attachment_limits` does not apply to them.
 
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
@@ -1081,6 +1083,10 @@ The server MUST close the connection if no valid `auth` message is received with
 | `quarantine_expired` | 410 | Quarantine entry has expired and can no longer be approved |
 | `quarantine_decided` | 409 | Quarantine entry was already approved or rejected |
 | `timestamp_future` | 400 | Message timestamp is too far in the future |
+| `encryption_required` | 403 | The recipient accepts only end-to-end encrypted payloads ([14](14-end-to-end-encryption.md#1495-refusal-codes)) |
+| `encryption_not_allowed` | 403 | Provider or tenant policy does not allow an encrypted payload on this route |
+| `encryption_not_supported` | 422 | This provider or the recipient's provider does not support `e2ee:v1` |
+| `encryption_key_invalid` | 422 | A recipient encryption key is unknown, expired or revoked, or an uploaded key binding does not verify |
 | `request_too_large` | 413 | Request body exceeds 1 MB limit |
 | `internal_error` | 500 | Server error |
 

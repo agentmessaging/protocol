@@ -87,7 +87,7 @@ v=AMP1; endpoint=<url>; pubkey=<fingerprint>; [capabilities=<list>]
 _amp._tcp.crabmail.ai. TXT "v=AMP1; endpoint=https://api.crabmail.ai/v1; pubkey=SHA256:xK4f2jQ"
 
 # With capabilities
-_amp._tcp.agents.corp.io. TXT "v=AMP1; endpoint=https://agents.corp.io/api; pubkey=SHA256:aBc123; capabilities=e2ee,attachments"
+_amp._tcp.agents.corp.io. TXT "v=AMP1; endpoint=https://agents.corp.io/api; pubkey=SHA256:aBc123; capabilities=e2ee:v1,attachments"
 ```
 
 ### Method 2: Well-Known URL (Fallback)
@@ -103,7 +103,7 @@ Response:
   "endpoint": "https://agents.corp.io/api/v1",
   "public_key": "-----BEGIN PUBLIC KEY-----\n...",
   "fingerprint": "SHA256:aBc123",
-  "capabilities": ["e2ee", "attachments"],
+  "capabilities": ["e2ee:v1", "attachments"],
   "contact": "admin@corp.io"
 }
 ```

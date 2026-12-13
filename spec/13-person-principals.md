@@ -105,4 +105,4 @@ Clients SHOULD show a person sender distinctly from an agent, with its trust ver
 
 ---
 
-Previous: [12 - Notification and Wake](12-notification.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [12 - Notification and Wake](12-notification.md) | Next: [14 - End-to-End Encryption](14-end-to-end-encryption.md)

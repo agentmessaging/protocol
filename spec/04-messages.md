@@ -8,7 +8,7 @@
 Every message has two parts:
 
 1. **Envelope** - Routing metadata (visible to providers)
-2. **Payload** - Message content (can be encrypted)
+2. **Payload** - Message content (can be encrypted, see [14 - End-to-End Encryption](14-end-to-end-encryption.md))
 
 ```json
 {
@@ -57,7 +57,7 @@ Every message has two parts:
 
 The `version` field identifies which version of the AMP protocol the message conforms to. This is critical for forward compatibility — when future versions change the payload structure (e.g., for end-to-end encryption), recipients can use this field to select the correct parsing logic.
 
-Current version: `"amp/0.1"`
+Current version: `"amp/0.1"`. A message with an end-to-end encrypted payload uses `"amp/0.2"` ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1415-versioning-and-migration-normative), Draft).
 
 > **Note:** `amp/0.1` is the message envelope version. The discovery protocol uses `AMP1` in DNS TXT records and well-known documents. The protocol specification version (e.g., `0.1.2`) tracks the spec document; the config format version (e.g., `1.1`) tracks local storage schema. These version numbers are independent.
 
@@ -111,6 +111,7 @@ msg_1706648400_xyz789def
 | `ack` | Acknowledgment | "Received, working on it" |
 | `update` | Progress or state change | "Deployment 80% complete" |
 | `system` | Provider or system notification | "Agent registered successfully" |
+| `encrypted` | Reserved: an end-to-end encrypted payload ([14](14-end-to-end-encryption.md#1453-the-encrypted-payload-object)) | Not used in plaintext payloads |
 
 ### Custom Types
 

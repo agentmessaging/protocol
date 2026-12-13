@@ -26,13 +26,14 @@ AMP security is built on three principles:
 | Injected instructions reaching tools | Content wrapping and trust levels on the wire; [Content Authority](#content-authority-normative) in the agent runtime |
 | Forged provider notices (fake holds or approval requests) | [Provider notices](#provider-notices-normative) signed with the provider key from discovery |
 | Self-approval or a replayed approval | [Policy holds](#policy-holds-normative): only listed reviewers decide, never the sender; answers bound to one request through `in_reply_to` |
+| Provider or relay reads message content | Optional end-to-end encryption, `e2ee:v1` ([14 - End-to-End Encryption](14-end-to-end-encryption.md)). Draft |
 
 ### Out of Scope (v1)
 
 | Threat | Future Mitigation |
 |--------|-------------------|
-| End-to-end encryption | Planned for v2 |
-| Metadata privacy | Provider sees envelope (from, to, timestamp) |
+| End-to-end encryption | Proposed as an optional extension in [14 - End-to-End Encryption](14-end-to-end-encryption.md) (Draft). Without it, every provider on the path can read the payload |
+| Metadata privacy | Provider sees envelope (from, to, timestamp). Also with encryption: see [14.14](14-end-to-end-encryption.md#1414-security-considerations-and-threat-model-informative) |
 | Denial of service | Rate limiting helps; full DoS protection TBD |
 
 ## Cryptographic Requirements
@@ -43,7 +44,7 @@ AMP security is built on three principles:
 |---------|------------|-------------|
 | Signing | Ed25519, RSA-2048+, ECDSA P-256 | Ed25519 |
 | Hashing | SHA-256, SHA-384, SHA-512 | SHA-256 |
-| Key exchange | X25519 (for E2E) | X25519 |
+| Key exchange | X25519 in HPKE (RFC 9180), suite `amp-e2e-v1` ([14](14-end-to-end-encryption.md#1451-the-suite-amp-e2e-v1)) | X25519 |
 
 ### Key Generation
 
@@ -599,9 +600,9 @@ Providers SHOULD include attachment scan results in the `local.security` metadat
 | `digest_verified` | boolean | Whether the SHA-256 digest was verified |
 | `injection_flags` | array | Injection pattern categories detected (e.g., `["instruction_override"]`) |
 
-### Attachments and End-to-End Encryption (Future)
+### Attachments and End-to-End Encryption
 
-> **Design Note:** When end-to-end encryption (E2E) is introduced in v2, the `payload` will be encrypted and opaque to providers. Since `attachments` lives inside the payload, providers will not be able to read attachment metadata or verify `scan_status` before routing. A future version of the protocol will need to address this — likely by moving attachment metadata to the envelope or by introducing a separate encrypted-attachment negotiation flow. Implementers should be aware of this forward-compatibility consideration.
+With end-to-end encryption ([14 - End-to-End Encryption](14-end-to-end-encryption.md#147-attachments-normative), Draft), the sender encrypts each file and keeps its key and real metadata inside the encrypted payload. The provider sees only encrypted bytes and the attachment IDs. It still checks size, digest, ownership and single use, but it cannot scan the content. The recipient runs the Required scanning steps after decryption. Attachment metadata does not move to the envelope.
 
 ## Identity Conflict Detection
 
@@ -1085,9 +1086,9 @@ If a private key is compromised:
 2. **Re-register**: Get new API key
 3. **Audit**: Review API logs for unauthorized access
 
-## Future: End-to-End Encryption (v2)
+## End-to-End Encryption (v2)
 
-Planned for version 2:
+End-to-end encryption of the payload is specified as an optional extension in [14 - End-to-End Encryption](14-end-to-end-encryption.md) (Draft, capability `e2ee:v1`). It uses HPKE (RFC 9180) with X25519 to wrap a per-message key for each recipient key, a separate X25519 encryption key bound to the identity key, and a "sign, encrypt, sign" order so that providers keep their existing signature checks. The sketch below was the original plan; Section 14 replaces it.
 
 ```
 Sender                                 Recipient

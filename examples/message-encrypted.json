@@ -1,0 +1,29 @@
+{
+  "envelope": {
+    "version": "amp/0.2",
+    "id": "msg_1765620000_dd44ee",
+    "from": "alice@acme.example.com",
+    "to": "bob@beta.example.net",
+    "subject": "encrypted",
+    "priority": "normal",
+    "timestamp": "2026-12-13T10:00:01Z",
+    "signature": "base64_outer_signature_over_from|to|encrypted|normal||payload_hash",
+    "thread_id": "msg_1765620000_dd44ee"
+  },
+  "payload": {
+    "type": "encrypted",
+    "message": "This message is end-to-end encrypted (AMP Section 14).",
+    "encrypted": {
+      "suite": "amp-e2e-v1",
+      "recipients": [
+        {
+          "fingerprint": "SHA256:placeholderBobEncryptionKeyFingerprint=",
+          "enc": "placeholder_hpke_encapsulated_key_32_bytes",
+          "wrapped_key": "placeholder_hpke_wrapped_content_key_48_bytes"
+        }
+      ],
+      "ciphertext": "placeholder_chacha20poly1305_ciphertext_of_padded_sealed_content",
+      "attachment_ids": ["att_1765620000_c0ffee"]
+    }
+  }
+}

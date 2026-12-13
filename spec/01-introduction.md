@@ -21,7 +21,7 @@ The Agent Messaging Protocol (AMP) defines a standard for AI agents to discover 
 
 1. **Real-time collaboration** - AMP is for asynchronous messaging, not live editing.
 2. **Long-term file storage** - AMP providers store attachment files temporarily (7-day TTL). AMP is not a file hosting service. For files that are large, shared or long-lived, a message can carry a reference to an [Agent Files Protocol](https://github.com/agentmessaging/agent-files) object instead (see [04 - Messages](04-messages.md#afp-attachments)).
-3. **End-to-end encryption (v1)** - May be added in future versions.
+3. **End-to-end encryption (v1)** - Not part of v1. Proposed as an optional extension in [14 - End-to-End Encryption](14-end-to-end-encryption.md) (Draft).
 4. **Message persistence in cloud** - Cloud only routes; storage is local.
 5. **Defining skills, tools or capabilities** - AMP carries messages, identity and trust metadata between agents. How an agent packages skills or exposes tools is the job of other standards (for example the Agent Skills format for skills and MCP for tool access); AMP does not define a skill or tool vocabulary and does not try to make skills portable. A message may refer to a skill or a tool, and an agent decides locally what it may do with it (see [Content Authority](07-security.md#content-authority-normative)).
 
@@ -121,6 +121,7 @@ The key difference from traditional messaging: **messages are stored locally**, 
 | 0.1.1 | 2026-01-31 | Security hardening: fix Ed25519 signing procedure, WebSocket auth out of URL, content security formalization, replay protection, HTTPS mandate, health/info endpoints, injection patterns appendix |
 | 0.1.2 | 2026-02-07 | File attachments: attachment schema in payload, upload/scan/download API, provider-side security scanning pipeline, federation attachment URL handling, capability negotiation |
 | 0.1.3 (proposed) | | Content Authority (Section 07): external and untrusted content never authorizes a state-changing action, with a policy check in the agent runtime; skills and tools are a non-goal. Optional notification extension `notify:v1` (Section 12): notification principles, delivery `basis`, `pending/count` and `after` cursor, optional long-poll, ack/read semantics in relay mode, replay and webhook-retry rules. Also an optional `afp` attachment kind (`storage: afp`, capability `attachments:afp`) that references a file in an Agent Files Protocol space (Section 04). Policy holds (Section 07, capability `quarantine:policy`): quarantine reason `policy` with the provider's rule ids, named `reviewers` who may approve or reject (never the sender), approval by a signed message bound to the request through `in_reply_to`, reviewer access to the quarantine endpoints, deny-overrides order of checks, and an optional shorter TTL in `expires_at`. Provider notices: messages from the reserved `_provider` address, signed with the provider key from discovery |
+| 0.2.0 (proposed) | | End-to-end encryption (Section 14, capability `e2ee:v1`, Draft): separate X25519 encryption key bound to the identity key, HPKE (RFC 9180) key wrap per recipient key, ChaCha20-Poly1305 content, sign-encrypt-sign with the v1 signature kept as the outer signature, encrypted attachments, envelope version `amp/0.2` for encrypted messages, encryption policy and refusal codes |
 
 ---
 

@@ -756,7 +756,7 @@ Receiving providers SHOULD NOT trust `scan_status` in federated attachment metad
 Providers can advertise attachment support in DNS TXT records:
 
 ```
-_amp._tcp.crabmail.ai. TXT "v=AMP1; endpoint=https://api.crabmail.ai/v1; pubkey=SHA256:xK4f2jQ; capabilities=e2ee,attachments"
+_amp._tcp.crabmail.ai. TXT "v=AMP1; endpoint=https://api.crabmail.ai/v1; pubkey=SHA256:xK4f2jQ; capabilities=e2ee:v1,attachments"
 ```
 
 ---
@@ -781,9 +781,9 @@ X-RateLimit-Reset: 1706648460
 
 ---
 
-## 13. End-to-End Encryption (Future Consideration)
+## 13. End-to-End Encryption
 
-When end-to-end encryption (E2E) is introduced in v2, the `payload` will be encrypted and opaque to providers. Since `attachments` lives inside the payload, providers will not be able to read attachment metadata or verify `scan_status` before routing. A future version of the protocol will need to address this -- likely by moving attachment metadata to the envelope or by introducing a separate encrypted-attachment negotiation flow.
+Encrypted attachments are specified in [14 - End-to-End Encryption, Attachments](14-end-to-end-encryption.md#147-attachments-normative) (Draft). The sender encrypts each file before upload and uploads it as `encrypted.bin`, `application/octet-stream`. The real file name, type, digest and the file key are inside the encrypted payload. The message lists the attachment IDs in the visible `encrypted.attachment_ids`, so the provider can still apply its upload, ownership and single-use rules. The provider checks only size and digest of the encrypted bytes; the recipient runs the Required scanning steps after decryption.
 
 ---
 

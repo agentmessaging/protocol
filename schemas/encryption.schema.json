@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentmessaging.org/schemas/encryption.schema.json",
+  "title": "AMP End-to-End Encryption Schema (Draft)",
+  "description": "DRAFT. JSON Schema for the objects of AMP spec section 14 (End-to-End Encryption, capability e2ee:v1): the encrypted payload, the sealed content, the encryption key binding, the encryption policy, the attachment encryption object and the stored e2e security record. The root validates an encrypted payload. message.schema.json is updated when section 14 leaves Draft.",
+  "$ref": "#/$defs/encrypted_payload",
+  "$defs": {
+    "base64url": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "base64url without padding (RFC 4648 section 5)."
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^SHA256:[A-Za-z0-9+/]+=*$",
+      "description": "SHA256: + Base64(SHA-256(raw public key)). Same format as identity fingerprints."
+    },
+    "suite": {
+      "type": "string",
+      "enum": ["amp-e2e-v1"],
+      "description": "HPKE base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305; content ChaCha20-Poly1305; attachments age v1 payload format."
+    },
+    "encryption_key": {
+      "title": "Encryption Key Binding",
+      "description": "An X25519 encryption key, signed by the agent's identity key (or a person's device key) over \"amp-encryption-key-v1\\n\" + JCS(all fields except signature). Section 14.3.2.",
+      "type": "object",
+      "properties": {
+        "key_algorithm": { "type": "string", "enum": ["X25519"] },
+        "public_key": { "type": "string", "description": "PEM-encoded SPKI public key (OID 1.3.101.110)." },
+        "fingerprint": { "$ref": "#/$defs/fingerprint" },
+        "suite": { "$ref": "#/$defs/suite" },
+        "identity_fingerprint": { "$ref": "#/$defs/fingerprint" },
+        "key_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Person senders only: the device key that signs this binding (13 - Person Principals)." },
+        "created_at": { "type": "string", "format": "date-time" },
+        "expires_at": { "type": "string", "format": "date-time", "description": "At most 180 days after created_at." },
+        "signature": { "type": "string", "pattern": "^[A-Za-z0-9+/=]+$" }
+      },
+      "required": ["key_algorithm", "public_key", "fingerprint", "suite", "identity_fingerprint", "created_at", "expires_at", "signature"],
+      "additionalProperties": false
+    },
+    "encryption_keys": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/encryption_key" },
+      "description": "Published in registration, PATCH /v1/agents/me, resolution and the Agent Card. Newest key first."
+    },
+    "encryption_policy": {
+      "title": "Encryption Policy",
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["optional", "required"] }
+      },
+      "required": ["mode"],
+      "additionalProperties": false
+    },
+    "recipient_entry": {
+      "type": "object",
+      "properties": {
+        "fingerprint": { "$ref": "#/$defs/fingerprint" },
+        "enc": { "$ref": "#/$defs/base64url", "description": "HPKE encapsulated key, 32 bytes." },
+        "wrapped_key": { "$ref": "#/$defs/base64url", "description": "HPKE ciphertext of the 32-byte content key plus 16-byte tag." }
+      },
+      "required": ["fingerprint", "enc", "wrapped_key"],
+      "additionalProperties": false
+    },
+    "encrypted_payload": {
+      "title": "Encrypted Payload",
+      "description": "Replaces payload on the wire in an amp/0.2 message. Covered by the outer signature through payload_hash. Section 14.5.3.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "encrypted" },
+        "message": { "const": "This message is end-to-end encrypted (AMP Section 14)." },
+        "encrypted": {
+          "type": "object",
+          "properties": {
+            "suite": { "$ref": "#/$defs/suite" },
+            "recipients": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/recipient_entry" },
+              "minItems": 1,
+              "maxItems": 16
+            },
+            "ciphertext": { "$ref": "#/$defs/base64url" },
+            "attachment_ids": {
+              "type": "array",
+              "items": { "type": "string", "pattern": "^att_[0-9]+_[a-f0-9]+$" },
+              "maxItems": 10
+            },
+            "sent_at": { "type": "string", "format": "date-time" },
+            "nonce": { "type": "string", "minLength": 22, "description": "Person senders only (13.3): at least 128 random bits." }
+          },
+          "required": ["suite", "recipients", "ciphertext"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["type", "message", "encrypted"],
+      "additionalProperties": false
+    },
+    "sealed_content": {
+      "title": "Sealed Content",
+      "description": "The plaintext inside encrypted.ciphertext, before padding. The inner signature covers amp-e2e-v1|from|to|subject|priority|in_reply_to|sent_at|payload_hash. Section 14.5.2. payload is a v1 payload (message.schema.json) whose attachments MAY carry an encryption object.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "priority": { "type": "string", "enum": ["urgent", "high", "normal", "low"] },
+        "in_reply_to": { "type": "string", "pattern": "^msg_[0-9]+_[a-zA-Z0-9]+$" },
+        "sent_at": { "type": "string", "format": "date-time" },
+        "payload": { "type": "object" },
+        "key_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "signature": { "type": "string", "pattern": "^[A-Za-z0-9+/=]+$" }
+      },
+      "required": ["subject", "priority", "sent_at", "payload", "signature"],
+      "additionalProperties": false
+    },
+    "attachment_encryption": {
+      "title": "Attachment Encryption",
+      "description": "The encryption object on an attachment inside the sealed payload. Section 14.7.1.",
+      "type": "object",
+      "properties": {
+        "scheme": { "const": "age-v1-payload" },
+        "file_key": { "$ref": "#/$defs/base64url", "description": "16-byte file key." },
+        "ciphertext_size": { "type": "integer", "minimum": 0 },
+        "ciphertext_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      },
+      "required": ["scheme", "file_key", "ciphertext_size", "ciphertext_digest"],
+      "additionalProperties": false
+    },
+    "stored_e2e": {
+      "title": "Stored e2e Record",
+      "description": "security.e2e in a stored, decrypted message (14.6.1), or in a delivered message for provider-set fields (14.10).",
+      "type": "object",
+      "properties": {
+        "encrypted": { "type": "boolean" },
+        "suite": { "$ref": "#/$defs/suite" },
+        "recipient_key": { "$ref": "#/$defs/fingerprint" },
+        "sent_at": { "type": "string", "format": "date-time" },
+        "outer_signature": { "type": "string" },
+        "outer_payload_hash": { "type": "string" },
+        "ciphertext_sha256": { "type": "string" },
+        "decrypted_at": { "type": "string", "format": "date-time" },
+        "provider_scanned": { "type": "boolean" },
+        "error": {
+          "type": "string",
+          "enum": ["signature_invalid", "format_invalid", "decryption_failed", "binding_mismatch", "replay", "encryption_required"]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
