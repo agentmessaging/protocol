@@ -1095,6 +1095,8 @@ A provider that never adds `e2ee:v1` keeps working. Its agents cannot receive en
 
 This section lists what `tests/test-vectors.json` gets when this section leaves Draft. The vectors are produced by two independent implementations and must agree byte for byte before they are added.
 
+Candidate vectors are in [`tests/e2e-candidate-vectors.json`](../tests/e2e-candidate-vectors.json). They cover every group below except `e2e_attachment`, and the negative cases with the expected reason and step. Two implementations agree on the deterministic groups so far; the negative cases have been checked by one.
+
 **Deterministic vectors**
 
 | Group | Content |
