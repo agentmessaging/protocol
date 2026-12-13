@@ -12,8 +12,8 @@
     },
     "fingerprint": {
       "type": "string",
-      "pattern": "^SHA256:[A-Za-z0-9+/]+=*$",
-      "description": "SHA256: + Base64(SHA-256(raw public key)). Same format as identity fingerprints."
+      "pattern": "^SHA256:[A-Za-z0-9+/]{43}=$",
+      "description": "SHA256: + standard Base64 with padding of SHA-256(raw public key): 32 bytes, 44 characters ending in =. Same format as identity fingerprints."
     },
     "suite": {
       "type": "string",
@@ -82,6 +82,57 @@
         "$ref": "#/$defs/encryption_key"
       },
       "description": "Published in registration, PATCH /v1/agents/me, resolution and the Agent Card. Newest key first."
+    },
+    "encryption_key_revocation": {
+      "title": "Encryption Key Revocation",
+      "description": "Revokes one encryption key. Signed by the identity key (or a person's device key) over \"amp-encryption-revoke-v1\\n\" + JCS(all fields except signature). Only this, expiry or a fresh signed Agent Card ends the newest key for rollback purposes (14.3.3).",
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "identity_fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Person senders only: the device key that signs it."
+        },
+        "revoked_at": {
+          "$ref": "#/$defs/timestamp_utc"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "key_compromise",
+            "key_loss",
+            "key_rotation"
+          ]
+        },
+        "superseded_by": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/=]+$"
+        }
+      },
+      "required": [
+        "fingerprint",
+        "identity_fingerprint",
+        "revoked_at",
+        "reason",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "encryption_key_revocations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/encryption_key_revocation"
+      }
     },
     "encryption_policy": {
       "title": "Encryption Policy",
@@ -215,7 +266,7 @@
     },
     "sealed_content": {
       "title": "Sealed Content",
-      "description": "The plaintext inside encrypted.ciphertext, before padding. The inner signature covers \"amp-e2e-v1-inner\\n\" + from|to|subject|priority|in_reply_to|sent_at|payload_hash. Section 14.5.2. payload is a v1 payload (message.schema.json) whose attachments MAY carry an encryption object. The plaintext MUST be canonical JSON (re-serialized bytes equal) with no duplicate keys.",
+      "description": "The plaintext inside encrypted.ciphertext, before padding. The inner signature covers \"amp-e2e-v1-inner\\n\" + from|to|subject|priority|in_reply_to|sent_at|nonce|payload_hash. Section 14.5.2. payload is a v1 payload (message.schema.json) whose attachments MAY carry an encryption object. The plaintext MUST be canonical JSON (re-serialized bytes equal) with no duplicate keys.",
       "type": "object",
       "properties": {
         "subject": {
@@ -239,6 +290,11 @@
         "sent_at": {
           "$ref": "#/$defs/timestamp_utc"
         },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$",
+          "description": "16 fresh random bytes, base64url without padding. Makes every inner signature unique (14.5.2)."
+        },
         "payload": {
           "type": "object"
         },
@@ -257,6 +313,7 @@
         "subject",
         "priority",
         "sent_at",
+        "nonce",
         "payload",
         "signature"
       ],
@@ -350,6 +407,10 @@
         "decrypted_at": {
           "type": "string",
           "format": "date-time"
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Kept in history mode (14.6): shown, never acted on."
         },
         "provider_scanned": {
           "type": "boolean"
@@ -462,7 +523,7 @@
           "$ref": "#/$defs/encrypted_payload"
         },
         "archive_wrap": {
-          "$ref": "#/$defs/recipient_entry"
+          "$ref": "#/$defs/archive_wrap"
         }
       },
       "required": [
@@ -470,6 +531,29 @@
         "envelope",
         "payload",
         "archive_wrap"
+      ],
+      "additionalProperties": false
+    },
+    "archive_wrap": {
+      "description": "The content key wrapped for the archive key in an archive record (14.3.4). A recipient entry without role.",
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "enc": {
+          "$ref": "#/$defs/b64u_32",
+          "description": "HPKE encapsulated key, 32 bytes."
+        },
+        "wrapped_key": {
+          "$ref": "#/$defs/b64u_48",
+          "description": "HPKE ciphertext of the 32-byte content key plus 16-byte tag."
+        }
+      },
+      "required": [
+        "fingerprint",
+        "enc",
+        "wrapped_key"
       ],
       "additionalProperties": false
     }

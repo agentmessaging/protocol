@@ -20,6 +20,24 @@
   },
   "required": ["envelope", "payload"],
   "additionalProperties": false,
+  "if": {
+    "properties": { "payload": { "properties": { "type": { "const": "encrypted" } }, "required": ["type"] } },
+    "required": ["payload"]
+  },
+  "then": {
+    "description": "Encrypted messages (14 - End-to-End Encryption): version amp/0.2, fixed subject, no visible in_reply_to, lowercase addresses.",
+    "properties": {
+      "envelope": {
+        "properties": {
+          "version": { "const": "amp/0.2" },
+          "subject": { "const": "encrypted" },
+          "from": { "pattern": "^[a-z0-9._-]+@[a-z0-9._-]+\\.[a-z0-9._-]+$" },
+          "to": { "pattern": "^[a-z0-9._-]+@[a-z0-9._-]+\\.[a-z0-9._-]+$" }
+        },
+        "not": { "required": ["in_reply_to"] }
+      }
+    }
+  },
   "definitions": {
     "stored_security": {
       "title": "Stored Security Metadata",

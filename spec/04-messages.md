@@ -618,6 +618,7 @@ A stored message keeps what the sender signed. Providers and agents MUST store `
 - `payload` is not rebuilt, filtered or extended: no field is added (for example a `null` `context` or an empty `attachments` list), removed or rewritten. Content wrapping ([07 - Security](07-security.md#content-wrapping-normative)) is never applied to the stored `payload`.
 - `to` is the recipient's full address as signed, also after a forwarding hop that named the recipient another way ([06a - Local Networks](06a-local-networks.md#forwarding-headers)).
 - What the receiver adds (delivery state, local file paths, trust and scan results) goes in `local` or `security`, which the signature does not cover.
+- An encrypted message (`amp/0.2`) is checked once, when it enters the agent's own store, and the result is stored in `security`. Later reads use that result. The replay window is measured against the time the agent's own runtime received it, never a provider's time ([14 - End-to-End Encryption](14-end-to-end-encryption.md#146-receiving-an-encrypted-message-normative)).
 
 ```json
 {
