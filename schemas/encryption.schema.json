@@ -285,7 +285,8 @@
         },
         "in_reply_to": {
           "type": "string",
-          "pattern": "^msg_[0-9]+_[a-zA-Z0-9]+$"
+          "pattern": "^msg_[0-9]+_[a-zA-Z0-9]+$",
+          "description": "Same pattern as envelope.in_reply_to in message.schema.json; it has no '|', so the inner canonical string splits one way only."
         },
         "sent_at": {
           "$ref": "#/$defs/timestamp_utc"
@@ -296,7 +297,20 @@
           "description": "16 fresh random bytes, base64url without padding. Makes every inner signature unique (14.5.2)."
         },
         "payload": {
-          "type": "object"
+          "type": "object",
+          "description": "A v1 payload (message.schema.json definitions/payload); attachments MAY carry an encryption object.",
+          "properties": {
+            "type": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "message"
+          ]
         },
         "key_id": {
           "type": "string",
@@ -391,6 +405,17 @@
           "type": "string",
           "format": "date-time"
         },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22}$",
+          "description": "The sealed nonce, to verify the inner signature again."
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Person senders only: the sealed key_id."
+        },
         "outer_signature": {
           "type": "string"
         },
@@ -398,11 +423,12 @@
           "type": "string"
         },
         "ciphertext_sha256": {
-          "type": "string"
+          "type": "string",
+          "description": "Base64 of SHA-256 over the decoded ciphertext bytes (14.6 step 10)."
         },
         "inner_signature_sha256": {
           "type": "string",
-          "description": "Base64(SHA-256(inner signature)), a replay key (14.6 step 10)."
+          "description": "Base64 of SHA-256 over the decoded inner signature bytes (14.6 step 10)."
         },
         "decrypted_at": {
           "type": "string",

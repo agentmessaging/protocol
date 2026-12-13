@@ -176,7 +176,7 @@ The cost is small, because the binding uses the same publication paths as the id
 1. Check that `identity_fingerprint` equals the fingerprint of the identity key it has for that address (from resolution, an Agent Card, or its pinned key cache, [07 - Security](07-security.md#identity-conflict-detection)).
 2. Verify `signature` with that identity key.
 3. Check that `fingerprint` matches `public_key`.
-4. Check that `expires_at` is in the future, that `created_at` is not more than 5 minutes in the future, and that the fingerprint is not on a revocation list it knows ([14.12](#1412-key-lifecycle-rotation-moves-loss-and-revocation-normative)).
+4. Check that `expires_at` is in the future and is after `created_at` and at most 180 days after it, that `created_at` is not more than 5 minutes in the future, and that the fingerprint is not on a revocation list it knows ([14.12](#1412-key-lifecycle-rotation-moves-loss-and-revocation-normative)).
 5. Check that it supports `suite`.
 
 A key that fails any step MUST NOT be used. The binding has no address in it, because one identity key serves several addresses ([02 - Identity](02-identity.md#multi-provider-identity)). The identity key is what ties the encryption key to each address.
@@ -227,7 +227,14 @@ An agent publishes its bindings as an `encryption_keys` array. A party discovers
 
 If resolution no longer lists that key, or a provider reports it revoked, without one of these, the sender MUST treat the address as a pin conflict ([14.9.6](#1496-downgrade-protection)): it stops and asks its operator. It MUST NOT fall back to an older key and MUST NOT send plaintext.
 
-**After a revocation.** When a signed key revocation ends the newest key, the sender MAY move only to the `superseded_by` key, or to a key whose `created_at` is later than the revoked key's `created_at`. It MUST NOT move to a key with an earlier `created_at`. If resolution serves no such key (also when it does not serve the `superseded_by` key), the sender MUST treat the address as a pin conflict. A fresh Agent Card is the only signed way to name an older key again.
+**After a revocation.** When a signed key revocation ends the newest key:
+
+- If the revocation names `superseded_by`, the sender moves only to that key, and only if its `created_at` is later than the revoked key's. If resolution does not serve it (with a valid binding), or it is older, the address is a pin conflict. The sender does not take another served key instead.
+- If it names none, the sender moves to the newest served key whose `created_at` is later than the revoked key's `created_at`. If there is none, the address is a pin conflict.
+
+The sender MUST NOT move to a key with an earlier `created_at`. A fresh Agent Card is the only signed way to name an older key again.
+
+**After the newest key expires.** The sender MAY move only to a served key with a later `created_at`. If there is none, the address is a pin conflict, unless a fresh Agent Card names a key (the sender uses it) or lists no key (the recipient stopped encryption on purpose, [14.9.6](#1496-downgrade-protection) rule 1).
 
 **Key revocation object.** An agent revokes one of its encryption keys with a statement signed by its identity key. It does not need the revoked private key, so it works after a key loss.
 
@@ -289,8 +296,8 @@ Some organisations must keep a readable copy of their mail. A tenant MAY run an 
 **How an agent accepts an archive key.** The provider MAY hand the statement to the tenant's agents in `GET /v1/agents/me`, as `archive_statement`. That is transport only. A client uses an archive key only if all of these hold:
 
 1. `archive_owner` equals the agent's own tenant domain: the `tenant` and `provider.name` of its own registration ([03 - Registration](03-registration.md#registration-response)).
-2. The statement verifies with a tenant key whose fingerprint the agent's operator put in the agent's local configuration (`config.json`, `archive.tenant_keys`). The tenant key fingerprint comes out of band, never from the provider. There is no approval button for an archive key in a client: a one-click approval of a key that the provider shows would let the provider bring its own key back. An operator who wants an archive adds the tenant key fingerprint to the configuration, which is the same step as any other local setting.
-3. The statement has not expired, and the client supports `suite`.
+2. The statement verifies with a tenant public key that the agent's operator put in the agent's local configuration: `config.json`, `archive.tenant_keys`, a list of Ed25519 public keys (PEM, SPKI). The client uses the configured key whose fingerprint equals `tenant_key_fingerprint`. The tenant public key comes out of band, never from the provider. There is no approval button for an archive key in a client: a one-click approval of a key that the provider shows would let the provider bring its own key back. An operator who wants an archive adds the tenant public key to the configuration, which is the same step as any other local setting.
+3. The statement has not expired, `expires_at` is after `created_at` and at most 180 days after it, and the client supports `suite`.
 
 A client MUST NOT accept or use an archive key on the provider's word alone. A provider that serves its own key as "the archive of acme" so gets nothing. A provider can refuse service to a tenant that does not archive, but it cannot make a client archive to a key the tenant did not sign.
 
@@ -410,6 +417,7 @@ The **inner canonical string** is the v1 canonical string with a domain separato
 
 - `{from}` and `{to}` are the full envelope addresses, in lowercase ([14.4](#144-what-is-encrypted-and-what-stays-visible-normative)).
 - `{subject}`, `{priority}`, `{in_reply_to}` (empty string when absent), `{sent_at}` and `{nonce}` are the sealed-content values.
+- Only `{subject}` can contain `|`. The addresses (the lowercase pattern of [14.4](#144-what-is-encrypted-and-what-stays-visible-normative)), the `priority` enum, `in_reply_to` (the message ID pattern `^msg_[0-9]+_[a-zA-Z0-9]+$`, the same as the envelope field in `message.schema.json`), `sent_at`, `nonce` (base64url) and `payload_hash` (Base64) cannot. So the string splits in one way only, and a recipient MUST reject sealed content whose `in_reply_to` does not match that pattern (step 6, `format_invalid`).
 - `{payload_hash}` is Base64(SHA-256(canonical JSON of the sealed `payload`)), with the rules in [04 - Messages](04-messages.md#canonical-payload-json).
 
 The sender signs the inner canonical string with its identity key, the same way it signs a v1 message ([04 - Messages](04-messages.md#signature-process)).
@@ -554,18 +562,18 @@ A recipient MUST do these steps in order. A step that fails stops processing. Th
 | Step | Check | Failure reason |
 |---|---|---|
 | 1 | Verify the outer signature with the sender's identity key, as for v1 ([04 - Messages](04-messages.md#signature-verification)) | `signature_invalid` |
-| 2 | Check that `envelope.version` is `amp/0.2` or later ([14.15](#1415-versioning-and-migration-normative)), that `from` and `to` are lowercase, that `payload.type` is `encrypted`, and that the object matches [14.5.3](#1453-the-encrypted-payload-object), with no fingerprint twice | `format_invalid` |
-| 3 | Find the `recipients` entry whose `fingerprint` is one of its own encryption keys (an archive uses its archive key). Unwrap the content key with HPKE `OpenBase` and the `info` above | `decryption_failed` |
+| 2 | Check that `envelope.version` is `amp/0.2` or later ([14.15](#1415-versioning-and-migration-normative)), that `from` and `to` are lowercase, that `envelope.subject` is `encrypted` and `envelope.in_reply_to` is absent ([14.4](#144-what-is-encrypted-and-what-stays-visible-normative)), that `payload.type` is `encrypted`, and that the object matches [14.5.3](#1453-the-encrypted-payload-object), with no fingerprint twice. `encrypted.sent_at` and `encrypted.nonce` are present exactly when `envelope.key_id` is present (a person sender). `envelope.thread_id` is outside every signature, so the recipient ignores it and does not reject on it | `format_invalid` |
+| 3 | Take the `recipients` entries whose `fingerprint` is one of its own encryption keys (an archive uses its archive key). Try them in order, unwrapping with HPKE `OpenBase` and the `info` above, until one unwraps. The key commitment (step 4) makes them equivalent. It fails if none unwraps | `decryption_failed` |
 | 4 | Derive `aead_key` and `key_commitment` from the content key. Compare the commitment with `encrypted.key_commitment` in constant time | `decryption_failed` |
 | 5 | Decrypt `ciphertext` with the `aad` above. Remove and check the padding ([14.5.4](#1454-padding)) | `decryption_failed` |
 | 6 | Parse the sealed content and check that it is canonical JSON with no duplicate keys ([14.5.4](#1454-padding)) | `format_invalid` |
 | 7 | Verify the inner signature with the sender's identity key (for a person, the device key named by `key_id`) | `signature_invalid` |
 | 8 | Check the bindings: (a) `to` is its own address. Exception: when the key of step 3 is one of the sender's own device keys (a person reads its own sent copy, [14.8](#148-several-keys-for-one-recipient-normative)), check that `from` is its own address instead. An archive checks neither. (b) The sealed `priority` equals `envelope.priority`. (c) For a person sender, the sealed `key_id` equals `envelope.key_id`. (d) The set of `provider` attachment IDs in the sealed `payload.attachments` equals the set in `encrypted.attachment_ids` | `binding_mismatch` |
 | 9 | Check `sent_at` against the provider and against its own clock: (a) not more than 60 seconds after `envelope.timestamp` and not more than 5 minutes before it; (b) by its own clock at intake, not more than 60 seconds in the future and not older than the relay TTL plus 5 minutes (7 days and 5 minutes, [05 - Routing](05-routing.md#queue-characteristics)). If `encrypted.sent_at` is present, it MUST be the same string as the sealed `sent_at` | `replay` |
-| 10 | Check that it has not seen SHA-256(`ciphertext`) or SHA-256(inner signature) before. Keep both for at least 7 days and 5 minutes, the window of step 9b | `replay` |
-| 11 | Apply the v1 replay rules to `envelope.id` and `timestamp` ([07 - Security](07-security.md#replay-protection)) | `replay` |
+| 10 | Check that it has not seen SHA-256(`ciphertext`) or SHA-256(inner signature) before. Both hashes are over the decoded bytes: the base64url-decoded ciphertext and the Base64-decoded signature. Keep both for at least 7 days and 5 minutes, the window of step 9b | `replay` |
+| 11 | Apply the v1 replay rules to `envelope.id` and `timestamp` ([07 - Security](07-security.md#replay-protection)), with the v1 relay exemption. "Now" is the receive time of step 9b (`local.received_at`), not the time of a later intake | `replay` |
 
-The inner canonical string uses `envelope.from` and `envelope.to`. So a changed envelope fails step 3 or 5 (the bindings) or step 7 (the signature). Step 8 adds the checks that the signature alone does not make.
+The inner canonical string uses `envelope.from` and `envelope.to`. An envelope changed without a new outer signature fails step 1. An envelope changed and re-signed by another agent fails step 3 or 5 (the bindings in `info` and `aad`) or step 7 (the signature). Step 8 adds the checks that the signature alone does not make.
 
 **Unknown entries.** The recipient then checks every `recipients` fingerprint against the keys it knows: its own keys, the other device keys of its own person, the sender's own device keys (for a sent copy), and its own tenant's accepted archive key. It records the others in `security.e2e.unknown_keys` and SHOULD show them. An entry marked `role: "archive"` is only the sender's claim. Each listed key can read the message.
 
@@ -573,7 +581,7 @@ Then the recipient classifies the message with the [Trust Level Algorithm](07-se
 
 Why steps 9 and 10: the provider assigns `id`, `timestamp` and the relay `queued_at` outside every signature. The v1 replay rules ([07](07-security.md#replay-protection)) compare times the provider sets, exempt relayed messages from the 5-minute window, and keep IDs for 24 hours. So a provider could deliver a signed instruction again, weeks later, under a new ID. Step 9b uses the signed `sent_at` and the recipient's own clock, so nothing older than the relay TTL is accepted. Step 10 keeps its caches for that whole window, keyed on values the provider cannot change: the ciphertext and the inner signature.
 
-**History mode.** A message can be older than the step 9b window at intake: an agent that was offline longer than the relay TTL, a mailbox the provider keeps ([13.5](13-person-principals.md#135-the-persons-mailbox-normative)), a restore from backup. The recipient MAY keep such a message after steps 1 to 8, marked `security.e2e.history: true`. It MAY show it. It MUST NOT act on it: it MUST NOT accept it as an approval ([13.6](13-person-principals.md#136-authority-normative)), and MUST NOT present it to a model as a new instruction.
+**History mode.** A message can be older than the step 9b window at intake: an agent that was offline longer than the relay TTL, a mailbox the provider keeps ([13.5](13-person-principals.md#135-the-persons-mailbox-normative)), a restore from backup. History mode applies only when step 9b fails because `sent_at` is older than the window. Steps 1 to 8 and step 9a still apply. Steps 10 and 11 are skipped and record nothing, because the caches no longer cover that time. The recipient MAY then keep the message, marked `security.e2e.history: true`. It MAY show it. It MUST NOT act on it: it MUST NOT accept it as an approval ([13.6](13-person-principals.md#136-authority-normative)), and MUST NOT present it to a model as a new instruction.
 
 ### 14.6.1 Stored form
 
@@ -594,6 +602,7 @@ The recipient stores the decrypted message in its local store, so it can read an
     "recipient_key": "SHA256:AphM4dqQB4O8fClE7ablt0jk/7M++5w5wB8u0IaHxAw=",
     "archive_keys": ["SHA256:2CSOcKNSeInrXxYW/cZ7cg+O5d5JJCgIYHbaix8IiBA="],
     "sent_at": "2026-12-13T10:00:00Z",
+    "nonce": "kQ3vZ8pLw2RtY6nB1xCe4A",
     "outer_signature": "base64_outer_signature",
     "outer_payload_hash": "hash_of_encrypted_payload",
     "ciphertext_sha256": "base64_sha256_of_ciphertext",
@@ -612,17 +621,19 @@ The recipient stores the decrypted message in its local store, so it can read an
 | `archive_keys` | array | Recipient, sender | Fingerprints of the `role: "archive"` entries. Omitted when there are none |
 | `archived_to` | string | Recipient, sender | Fingerprint of the archive key this client sent an archive record to ([14.3.4](#1434-organisation-archive-keys)) |
 | `unknown_keys` | array | Recipient | Fingerprints of `recipients` entries the recipient does not know ([14.6](#146-receiving-an-encrypted-message-normative)). Omitted when there are none |
-| `inner_signature_sha256` | string | Recipient | Base64(SHA-256(inner signature)), a replay key of step 10 |
+| `inner_signature_sha256` | string | Recipient | Base64 of SHA-256 over the decoded inner signature bytes, a replay key of step 10 |
 | `sent_at` | string | Recipient, sender | The sealed `sent_at`, needed to verify the inner signature again |
+| `nonce` | string | Recipient, sender | The sealed `nonce`, needed to verify the inner signature again |
+| `key_id` | string | Recipient, sender | Person sender only: the sealed `key_id`, needed to verify the inner signature again |
 | `outer_signature` | string | Recipient | The outer signature as received |
 | `outer_payload_hash` | string | Recipient | `payload_hash` of the encrypted payload. With `outer_signature` it lets a reader verify the outer signature again |
-| `ciphertext_sha256` | string | Recipient | Base64(SHA-256(`ciphertext`)), a replay key of step 10 |
+| `ciphertext_sha256` | string | Recipient | Base64 of SHA-256 over the decoded `ciphertext` bytes, a replay key of step 10 |
 | `decrypted_at` | string | Recipient | ISO 8601 |
 | `history` | boolean | Recipient | `true` for a message kept in history mode ([14.6](#146-receiving-an-encrypted-message-normative)): shown, never acted on |
 | `provider_scanned` | boolean | Provider | `false` when a provider routed content it could not scan ([14.10](#1410-provider-features-that-read-content-normative)) |
 | `error` | string | Recipient | The failure reason of [14.6](#146-receiving-an-encrypted-message-normative) or [14.9.5](#1495-plaintext-messages-at-the-recipient) |
 
-A reader that finds `security.e2e.encrypted: true` verifies the stored message with the inner canonical string and `security.e2e.sent_at`. The recipient MAY also keep the received encrypted payload. Its own disk is the trust boundary, as in v1.
+A reader that finds `security.e2e.encrypted: true` verifies the stored message with the inner canonical string, built from the stored `envelope`, `payload` and `security.e2e.sent_at`, `nonce` and (for a person) `key_id`. The recipient MAY also keep the received encrypted payload. Its own disk is the trust boundary, as in v1.
 
 A provider that stores messages (a relay queue, a person's mailbox) stores the encrypted form exactly as received.
 
@@ -1119,10 +1130,11 @@ This section lists what `tests/test-vectors.json` gets when this section leaves 
 | Two entries wrap different content keys for one ciphertext | `decryption_failed` (key commitment) |
 | Sealed `priority` differs from the envelope | `binding_mismatch` |
 | Sealed attachment IDs differ from `encrypted.attachment_ids` | `binding_mismatch` |
-| `envelope.to` changed by an intermediary | `decryption_failed` (aad) |
+| `envelope.to` changed by an intermediary | `signature_invalid` (step 1) |
+| `envelope.from` changed and the outer layer re-signed by another agent | `decryption_failed` (step 3: `from` is bound in the HPKE `info`) |
 | No `recipients` entry for any own key | `decryption_failed` |
 | Padding without the `0x80` byte, or not the Padmé length | `decryption_failed` |
-| All-zero X25519 shared secret | `decryption_failed` |
+| All-zero X25519 shared secret: `enc` = 32 zero bytes, and `wrapped_key` sealed with the HPKE key schedule from a DH result of 32 zero bytes (replacing `enc` alone fails the AEAD with or without the check) | `decryption_failed` |
 | Same ciphertext delivered under a new `id` | `replay` |
 | `sent_at` 10 minutes before `timestamp` | `replay` |
 | `encrypted` payload under `amp/0.1` | `format_invalid` |
@@ -1130,10 +1142,17 @@ This section lists what `tests/test-vectors.json` gets when this section leaves 
 | Plaintext external message to an agent with effective external `required` | provider `403 encryption_required`; recipient records `encryption_required` |
 | Plaintext internal message to an agent with `required`, `external` | accepted |
 | Plaintext internal message to an agent with `required`, `always` | provider `403 encryption_required` |
-| Archive statement not signed by a tenant key in `archive.tenant_keys` | archive key not used |
+| Archive statement not signed by a tenant public key in `archive.tenant_keys` | archive key not used |
 | `archive_owner` is another tenant | archive key not used |
 | Archive record whose wrapped key gives another commitment | archive: `decryption_failed` |
 | Sealed content with a duplicate key, or not canonical | `format_invalid` |
+| Sealed `in_reply_to` with `\|`, or not a message ID | `format_invalid` |
+| `envelope.subject` not `encrypted`, or `envelope.in_reply_to` present | `format_invalid` |
+| Person-only `encrypted.sent_at` or `encrypted.nonce` present without `envelope.key_id`, or missing with it | `format_invalid` |
+| Two own-key entries, the first does not unwrap | accepted (second entry) |
+| Binding with `expires_at` more than 180 days after `created_at` | key not used |
+| Newest key expired, only an older key served | sender stops (pin conflict) |
+| Message 8 days old at intake | history mode: steps 10 and 11 skipped, nothing recorded |
 | Same inner signature under a new ciphertext | `replay` |
 | `sent_at` 8 days older than the agent's own receive time at intake | `replay`, or kept in history mode (shown, never acted on) |
 | Message checked at intake, read 30 days later | accepted (stored result used; steps 9 and 10 not run again) |
@@ -1153,6 +1172,7 @@ This section lists what `tests/test-vectors.json` gets when this section leaves 
 | Signed key revocation of the newest key with `superseded_by` | sender uses the new key |
 | Signed key revocation of the newest key; resolution serves only an older key | sender stops (pin conflict) |
 | Signed key revocation names a `superseded_by` key that resolution does not serve | sender stops (pin conflict) |
+| Signed key revocation names an older key as `superseded_by` | sender stops (pin conflict) |
 | Agent Card with `issued_at` before the pin or before the newest key's `created_at` | card ignored |
 | Key revocation signed by another identity key | revocation ignored |
 | Archive record from an agent of another tenant | archive refuses it |
@@ -1216,7 +1236,7 @@ Sources were checked on 2026-12-13. Each row says what the source teaches and wh
 | Post-quantum HPKE: [draft-connolly-cfrg-xwing-kem](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), [draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/), [IANA HPKE registry](https://www.iana.org/assignments/hpke/hpke.xhtml) | IANA has assigned HPKE KEM codepoints for X-Wing (0x647A) and ML-KEM. Neither draft is an RFC yet. RFC 9180 is being revised ([draft-ietf-hpke-hpke](https://datatracker.ietf.org/doc/draft-ietf-hpke-hpke/)), with no change to the points used here | A hybrid suite can be added as a new `suite` name when the operator decides (open question 1). Nothing in the format blocks it |
 | Key transparency: IETF [KEYTRANS](https://datatracker.ietf.org/wg/keytrans/documents/); [WhatsApp key transparency](https://engineering.fb.com/2023/04/13/security/whatsapp-key-transparency/) (2023); [Apple Contact Key Verification](https://security.apple.com/blog/imessage-contact-key-verification/) (2023) | A public log of served keys makes first-contact key substitution detectable | The planned successor to TOFU (Decision 4, [14.14](#first-contact-trust-on-first-use)) |
 
-**Changes made in this revision for reasons other than prior art:** the check that visible and sealed attachment IDs agree (step 8 of [14.6](#146-receiving-an-encrypted-message-normative)), the route lock `options.internal_only`, and the loop and rate rules for failure notices ([14.6.2](#1462-telling-the-sender-about-a-failure)). An independent review then led to: a tenant-signed archive key and recipient-side archive records ([14.3.4](#1434-organisation-archive-keys)); the operator check, mutual and pinned `internal_providers`, and no internal class across tenants ([14.9.2](#1492-internal-and-external-traffic)); the replay window by the recipient's own clock and the inner-signature cache (steps 9 and 10 of [14.6](#146-receiving-an-encrypted-message-normative)); the canonical-JSON check of the sealed content; the sent-copy branch for a person's own devices; a hashed HPKE `info`; the `amp-e2e-v1-inner` prefix; and fixed formats for addresses and times. A second review led to: signed key revocations, so that only the identity key can end the newest key ([14.3.3](#1433-publishing-and-discovery)); the check at intake with the agent's own receive time, and history mode ([14.6](#146-receiving-an-encrypted-message-normative)); archive keys from `archive.tenant_keys` only, and archive records that the archive never treats as messages to itself ([14.3.4](#1434-organisation-archive-keys)); `operator_run` set only by the operator; the report of a late `internal_only` refusal to the sender; and the random `nonce` in the sealed content.
+**Changes made in this revision for reasons other than prior art:** the check that visible and sealed attachment IDs agree (step 8 of [14.6](#146-receiving-an-encrypted-message-normative)), the route lock `options.internal_only`, and the loop and rate rules for failure notices ([14.6.2](#1462-telling-the-sender-about-a-failure)). An independent review then led to: a tenant-signed archive key and recipient-side archive records ([14.3.4](#1434-organisation-archive-keys)); the operator check, mutual and pinned `internal_providers`, and no internal class across tenants ([14.9.2](#1492-internal-and-external-traffic)); the replay window by the recipient's own clock and the inner-signature cache (steps 9 and 10 of [14.6](#146-receiving-an-encrypted-message-normative)); the canonical-JSON check of the sealed content; the sent-copy branch for a person's own devices; a hashed HPKE `info`; the `amp-e2e-v1-inner` prefix; and fixed formats for addresses and times. A second review led to: signed key revocations, so that only the identity key can end the newest key ([14.3.3](#1433-publishing-and-discovery)); the check at intake with the agent's own receive time, and history mode ([14.6](#146-receiving-an-encrypted-message-normative)); archive keys from `archive.tenant_keys` only, and archive records that the archive never treats as messages to itself ([14.3.4](#1434-organisation-archive-keys)); `operator_run` set only by the operator; the report of a late `internal_only` refusal to the sender; and the random `nonce` in the sealed content. A first implementation, with vectors cross-checked by a second one, led to: tenant public keys in `archive.tenant_keys`; the 180-day check in the verification steps; the envelope rules of 14.4 and the person-only fields in step 2; several own-key entries in step 3; hashes over decoded bytes; the clock of step 11; the steps of history mode; the stored `nonce` and `key_id`; one split for the inner canonical string; the rules after a revocation and after expiry; and corrected negative cases.
 
 ---
 
