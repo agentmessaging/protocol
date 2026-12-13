@@ -1144,8 +1144,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `POST /v1/route` | 60/min |
 | `GET /v1/messages/pending` | 30/min |
 | `POST /v1/register` | 10/min |
-| `POST /v1/auth/claim-key/challenge` | 10/min per client IP and per address |
-| `POST /v1/auth/claim-key` | 10/min per client IP and per address |
+| `POST /v1/auth/claim-key/challenge` | 10/min per address, 30/min per client IP (example, [15.7](15-claim-key.md#157-rate-limits-normative)) |
+| `POST /v1/auth/claim-key` | 10/min per address, 30/min per client IP (example) |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |

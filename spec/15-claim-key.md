@@ -119,7 +119,7 @@ The provider MUST process a claim in this order:
 
 1. **Validate the body.** A missing or malformed field is refused with `400 invalid_request`. Nothing is consumed.
 2. **Consume the nonce.** Look up the nonce and remove it in one atomic step (a compare-and-delete, or a row lock held until the step ends). If the nonce is unknown, already used, expired, or bound to another address, refuse with `401 invalid_nonce`. Two concurrent claims with the same nonce MUST NOT both pass this step. From here on the nonce is spent, whatever the outcome.
-3. **Verify the signature.** Build the signed string from the address the nonce was bound to and the nonce ([15.4](#154-signed-string-normative)); never take a signed string from the request. Verify `signature` over it with the agent's **registered** Ed25519 public key. If no agent has this address, if its registered key is not Ed25519, or if the signature does not verify, refuse with `401 invalid_signature`. These three cases MUST give the same status, body and, as far as practical, timing (for example, verify against a fixed dummy key when there is no agent).
+3. **Verify the signature.** Build the signed string from the address the nonce was bound to and the nonce ([15.4](#154-signed-string-normative)); never take a signed string from the request. Verify `signature` over it with the agent's **registered** Ed25519 public key. If no agent has this address, if its registered key is not Ed25519, or if the signature does not verify (or is not 64 bytes of valid base64), refuse with `401 invalid_signature`. These cases MUST give the same status, body and, as far as practical, timing (for example, verify against a fixed dummy key when there is no agent).
 4. **Check the account.** Only now, with the signature verified, the provider MAY refuse because of the account's state: `403 agent_expired`, `403 agent_disabled` or `403 agent_suspended`. The caller has proved it is the agent, so this reveals nothing to a stranger.
 5. **Issue the key.** Generate a new API key ([format](07-security.md#api-key-format)) and store it the same way as any API key (hashed). Return it once, in this response.
 
@@ -135,7 +135,15 @@ A claim changes nothing else: the agent's address, `agent_id`, public key, deliv
 
 ### 15.3.2 The Registered Public Key
 
-[Registration](03-registration.md#registration-request) carries `public_key` as PEM (SPKI), and that is the form a provider receives. A provider that stores the key in another encoding, for example the raw 32-byte Ed25519 key as hex, MUST verify against the same key. The claim does not depend on how the key is stored, and the client never sends its public key in a claim.
+[Registration](03-registration.md#registration-request) defines `public_key` as PEM (SPKI). A provider that advertises `claim-key:v1` MUST accept the registered Ed25519 key in any of these encodings, at registration and in storage, and verify a claim against the same key whichever it holds:
+
+| Encoding | Example (RFC 8032 test 1 key) |
+|----------|-------------------------------|
+| PEM (SPKI) | `-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----` |
+| base64 of the raw 32-byte key | `11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=` |
+| hex of the raw 32-byte key | `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a` |
+
+The fingerprint is computed over the key, not the encoding, so it is the same for all three. The client never sends its public key in a claim.
 
 ## 15.4 Signed String (Normative)
 
@@ -234,12 +242,12 @@ Neither endpoint answers `404` for an unknown address.
 
 A provider MUST rate limit both endpoints **per address** and **per client IP address**. Behind a reverse proxy, the provider determines the client address from its own trusted proxies.
 
-Suggested defaults:
+Example limits (informative; providers choose their own):
 
-| Endpoint | Per client IP | Per address |
-|----------|---------------|-------------|
-| `POST /v1/auth/claim-key/challenge` | 10/min | 10/min |
-| `POST /v1/auth/claim-key` | 10/min | 10/min |
+| Endpoint | Per address | Per client IP |
+|----------|-------------|---------------|
+| `POST /v1/auth/claim-key/challenge` | 10/min | 30/min |
+| `POST /v1/auth/claim-key` | 10/min | 30/min |
 
 The per-address limit applies to well-formed addresses whether or not they exist, so its answers reveal nothing either. Its window SHOULD be short (minutes): a stranger can spend an address's budget, and the agent must not be locked out for long.
 
