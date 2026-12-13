@@ -1586,8 +1586,53 @@
     },
     {
       "id": "e2e-open-022",
-      "description": "The same message with history mode on: kept, marked history (shown, never acted on)",
+      "description": "The same message with history mode on: kept, marked history (shown, never acted on); steps 10 and 11 record nothing, so a second intake is history again, not replay",
       "steps": [
+        {
+          "message": {
+            "envelope": {
+              "version": "amp/0.2",
+              "id": "msg_1765620001_dd44ee",
+              "from": "alice@acme.example.com",
+              "to": "bob@beta.example.net",
+              "subject": "encrypted",
+              "priority": "normal",
+              "timestamp": "2026-12-05T10:00:01Z",
+              "signature": "Ds6Cc7YSDyA9PI6NmTBTsWatyVAqoNT1mTF2TdPf+R4mJ5LvCNfpNcLTabDMSeWj9KUFV0yMglRVcdP/GFVVAA==",
+              "thread_id": "msg_1765620001_dd44ee"
+            },
+            "payload": {
+              "type": "encrypted",
+              "message": "This message is end-to-end encrypted (AMP Section 14).",
+              "encrypted": {
+                "suite": "amp-e2e-v1",
+                "recipients": [
+                  {
+                    "fingerprint": "SHA256:815WFhYKML88bnn6c8V21AIF6Pw7pOHG3Pk+a5joV7Q=",
+                    "enc": "rZKmp48V7PKbFN6wGHWarn8nIbroqw_6Sf-OwPZU5gQ",
+                    "wrapped_key": "4_PuA6JjK_LLjSzMTAR2ykGecnZHLyo2UBOSzimc7G4hCB7J5l3ln4oro7uieJzf"
+                  }
+                ],
+                "key_commitment": "9YMTpu_X8LSvkmUUMndhCPsEUP0sgbnvNAWapiSEaCo",
+                "ciphertext": "Cki9ycWqvnjnSueSwn31TfG2dB3HJjOmCjIMFHTyjwZ2qvH6t4dcWvMp1J4wOAdivEqgsAtKjswaxdDrlNHOdoEQf6oZ8OFJtpWEGh5xTbm_K1w1BoH5aGLcwI4WBlyB_4cvvmZHogQsHfeZJjodAQVX3eUIkEb_YqQgf7HMSUzX3_-oOmzNi0v4KB3CnSetj7MT9nafQ3qhhzpwkcuhxA6JDZAQb_0AbHUsNZ8fJMPsp_IORmufUuijm0xsfvdyMoNIKcvWFdu92U_o56ioxdinur9V_2-jr3SbezWnm19-sWz4xv9K6JA6Q5v-ekpCib_Zr_lusGw8UafG8DMclF_z4_jdbs4LS_yojjIjmo7d30yF4ibssFowiNfv-gUY-NsLbFf8UHRmydCZeGeWh5CagNhpl_fXN_NIJIs7AqXLTv8MMdemPGNZKeSDoTY0jeD-OewjhaNMKOBpBz-TB6fu6ehTafhwVXy8M1P_6e4"
+              }
+            }
+          },
+          "receive": {
+            "own_address": "bob@beta.example.net",
+            "own_keys": [
+              "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+            ],
+            "sender_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "received_at": "2026-12-13T10:00:02Z",
+            "from_relay": true,
+            "allow_history": true
+          },
+          "expected": {
+            "ok": true,
+            "history": true
+          }
+        },
         {
           "message": {
             "envelope": {
@@ -2027,6 +2072,312 @@
                 "ciphertext": "Iy3sKaO2-6tDUbf2svZqLkgVu1g2tpfWugxEB3b1nBKzX29niaAzGxODM5xuLsQ-zl-YraRUg9I_AEgph854RcIDhmALdLArelHpVljIugWLx1E07r7mO8gjh3vbI93TzVj2ug2UoxwU-u1CFwdLgoBI2wRmhLg001pJ7VpkXVTtYpf6PSqugKpboYUswbX8la43RdgKu3BMS53uSZ4UwIJHDok6zjFoUkP-XV0NQDjctNUkgTC1x8xlV9tVvF9d08O32pVF9356y-zG9AsH_7Vjhl8oHf5xS7bVULkqI13CyUcz1LhkBytLhyUVhtb-3QcYRZpwrrVq8Sphk-hMeN7OIhc969tntBXelioM9VQMTi-LJT2qz0pf7GUrax1eA5PxAKgwtcJWNsTidXeMDnLuyJ4YPCSgdEk4rRfjbmLP70YkCR3YdHGu6Kwow5doLzru4O08RGJVgZhu7DOK6u2oqjvX0vTOrvvqvm-bLCW_gbBrgBe1sYb1oq3GWcWE",
                 "sent_at": "2026-12-13T10:00:00Z",
                 "nonce": "mPZmlv-_Q7OMoDuDtT8HIg"
+              }
+            }
+          },
+          "receive": {
+            "own_address": "bob@beta.example.net",
+            "own_keys": [
+              "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+            ],
+            "sender_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "received_at": "2026-12-13T10:00:02Z"
+          },
+          "expected": {
+            "ok": false,
+            "error": "format_invalid",
+            "step": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "e2e-open-031",
+      "description": "Two own-key entries, the first does not unwrap: accepted with the second",
+      "steps": [
+        {
+          "message": {
+            "envelope": {
+              "version": "amp/0.2",
+              "id": "msg_1765620001_dd44ee",
+              "from": "alice@acme.example.com",
+              "to": "bob@beta.example.net",
+              "subject": "encrypted",
+              "priority": "normal",
+              "timestamp": "2026-12-13T10:00:01Z",
+              "signature": "TL6Iy5RbX3+xCK1FGQYYwQPgIHqFkFkjYQIZVfca3ODL7DBN7OfkzR4Ny/QaIoqZ1f4DCESoBd4c6tpT5utiDg==",
+              "thread_id": "msg_1765620001_dd44ee"
+            },
+            "payload": {
+              "type": "encrypted",
+              "message": "This message is end-to-end encrypted (AMP Section 14).",
+              "encrypted": {
+                "suite": "amp-e2e-v1",
+                "recipients": [
+                  {
+                    "fingerprint": "SHA256:IIuwruYSu4wPJFCfFKE28n5H14+pAOs39iz3jIlvr1s=",
+                    "enc": "5d_76u4Lt8rPFc_5It51tYGaqUUDBS4sqW5rY2cllzA",
+                    "wrapped_key": "4nimp3L6xq1csJLIReu6hh5VwNd-qfgrSW4K_BKjKj1ViqACWNbro7OMtM0KFOb2"
+                  },
+                  {
+                    "fingerprint": "SHA256:815WFhYKML88bnn6c8V21AIF6Pw7pOHG3Pk+a5joV7Q=",
+                    "enc": "vIjVumSPkYz6eRKrzGYVLl2SrZ9TAiRrC7ulU20khzA",
+                    "wrapped_key": "zIng3FUQQgeZpro93o7Nzqt6l3-L488jh5Pvyucz_ESV5Tnp48QGJAcsu9Advvti"
+                  }
+                ],
+                "key_commitment": "fB1rOnRFfUEcF8aDk8on-imZfOKo5h5pudSGUycaSGM",
+                "ciphertext": "N0bIx6-0zKiSu6j925RAOh2y6L1xBpld8-LfSRt2h8hmBGXWnE2_mR5xpklHmgoo8h5_ly1qs6jaUKCNVfVT1QIJzKZFYJLjriDr5bpHkRVD3eQ6SCjDyj4spUOK7QElaBeoa1dp5NbVX4_zQ1FUh0gw9JDZqWrhcNBGTdsxc9B4_1cDltb0lOzXknh50KPzR_Z9OUGHGafS_Wn8ZaixeGeIqS21yF5jPMkhIGaTCg4Xx3BG6-YDX1Rg8wL5d5YFbtqJLDILQyGqSHKkVSW6PrsRkIUklA5ziQz-D5SbyL0DtdmTpyTCaOX-r9ybmGjZ7haXIikQTZHXUMp1o75-CUvvslrj1gw-hKmaGgkh3r5_uO-M0dkxvFSoGRb7gF-GgNnTq-Hl4HEJ3hKddG7-yWX2WIvHpspxjfOUDmztwYG--SFkl4LomQ6BCUxDkUX3JZ9w7q2gq42GI_Gw_r-G7oNpdpbGKs6sEe1ZDbLq2W0"
+              }
+            }
+          },
+          "receive": {
+            "own_address": "bob@beta.example.net",
+            "own_keys": [
+              "f4ea0721593010e4c14cd015d0f1813b426aef8f9e76c3b3aa3fdc57967bfa63",
+              "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+            ],
+            "sender_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "received_at": "2026-12-13T10:00:02Z"
+          },
+          "expected": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "e2e-open-032",
+      "description": "Sealed in_reply_to with |",
+      "steps": [
+        {
+          "message": {
+            "envelope": {
+              "version": "amp/0.2",
+              "id": "msg_1765620001_dd44ee",
+              "from": "alice@acme.example.com",
+              "to": "bob@beta.example.net",
+              "subject": "encrypted",
+              "priority": "normal",
+              "timestamp": "2026-12-13T10:00:01Z",
+              "signature": "H0FJY3WYpp09XffrTRHCkfVDSgbc6oXQ5ACjUMbO9lJUukgJMd8LXty4CfI9r8wwVCo9nPR4WUJ76kYqN8LzBA==",
+              "thread_id": "msg_1765620001_dd44ee"
+            },
+            "payload": {
+              "type": "encrypted",
+              "message": "This message is end-to-end encrypted (AMP Section 14).",
+              "encrypted": {
+                "suite": "amp-e2e-v1",
+                "recipients": [
+                  {
+                    "fingerprint": "SHA256:815WFhYKML88bnn6c8V21AIF6Pw7pOHG3Pk+a5joV7Q=",
+                    "enc": "vBJ1S9a-2i6_7DQwHthX-R2IEwZi2_ZhfR5bjqKbxRg",
+                    "wrapped_key": "GOPEI_ScE8VHTqwbcnWdA52-njEZz7GT5PDUrAcsDr44qlsVw6m1Ag4uvf6_eKss"
+                  }
+                ],
+                "key_commitment": "O9cfwGosw25htKIqo5D_kG7js6OVcAZnI9l_c6qpNUo",
+                "ciphertext": "LOr1sYCH_0W4r9DFvOssVTpjK-WBt_NvpbFxtFikfdTt4YZfFRg_cvMmW3Ho1I6dz5vywEaBsCX7jJhH-0h4rCCM44S2LYFsBI8jutkBUhrbmqmMoNHj_V61yUE0J_i6P_xOwRf5VCxTbUJSVxQ2AEP51OchtKIJ2y86gv7gFaFlxGXEKCS2mkG5Gq2xk-YW8o_H2Eg_uykUWBCsI-mJZqC3P1swOqwFmmKaLVibSADyuzCbFh1aZznBPTxWt7q3v6uLRfwWKvLO13jPWPSv9Tt8QusCCTfIucnxZktvYTZOlGCTkdsFILcxQjoolqny9Z6ITT3-GSxhL5EquHzlX-ww4un_MJRj5VdoLsDhJWZQs4faKuypFnTKju6Tkot-wUis2sp1tUZapi1v9uhby3zWa9vlWkLhO0ypnu07CMUHfH3EHga02g70RwSaim8yN1Gv68RUVgGJ1sSLaTE3TQyRL8RXpiF89RIsuJ_cHsP9soNLfjS6Nm0WJDrohypIJIw1XrkbekVdNsM48268CzB8B7D5N1Kuuh6diqzNgDk"
+              }
+            }
+          },
+          "receive": {
+            "own_address": "bob@beta.example.net",
+            "own_keys": [
+              "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+            ],
+            "sender_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "received_at": "2026-12-13T10:00:02Z"
+          },
+          "expected": {
+            "ok": false,
+            "error": "format_invalid",
+            "step": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "e2e-open-033",
+      "description": "Sealed in_reply_to not a message ID",
+      "steps": [
+        {
+          "message": {
+            "envelope": {
+              "version": "amp/0.2",
+              "id": "msg_1765620001_dd44ee",
+              "from": "alice@acme.example.com",
+              "to": "bob@beta.example.net",
+              "subject": "encrypted",
+              "priority": "normal",
+              "timestamp": "2026-12-13T10:00:01Z",
+              "signature": "RRQ5HLRH/6NT+jJgSHgeWIij4lI/D9PcuqNxg9GEzumToPv/JnEUasQJa1C32Wbc97uiEd+c4cd9xQiBz2q6CQ==",
+              "thread_id": "msg_1765620001_dd44ee"
+            },
+            "payload": {
+              "type": "encrypted",
+              "message": "This message is end-to-end encrypted (AMP Section 14).",
+              "encrypted": {
+                "suite": "amp-e2e-v1",
+                "recipients": [
+                  {
+                    "fingerprint": "SHA256:815WFhYKML88bnn6c8V21AIF6Pw7pOHG3Pk+a5joV7Q=",
+                    "enc": "m6dgT1xdQd4PkrJQlQJIuSkGf54BIyxFD_cPEzg8fG4",
+                    "wrapped_key": "Dw7GhOBKx3wFbGxrnYvMVdhpB2Qfh0xUX8CQOBI0zwniuYU_bfEXVyLW2GiyZEKM"
+                  }
+                ],
+                "key_commitment": "R7J0yV4mAtTbyk37Yf2gpl8khCMkza6VqfVlyfbi5sY",
+                "ciphertext": "osI4qSJfWEzTWXgiGTk3kTbmLYUrhfEyu0fEjSZZfsrSVJ7G8-qA8gOTPcNROHhBVDMwHJLZY0nTSx2QT6S3Uuf42QKCMqYavSnIOMd6ohnBcUe-xfJvwEZl9NVzcCMAN4QW4C3KFfGbjNK38evGTCs53imtD5gYmY3C0q0i_oGQh9uLD6Fk3lOGaeYFV6XNvvNUWQN8NcNm1Fgt382tA30DQAn5_bZQWA437PmO7GeE5mdqEyKwxMTlTdDpGkKuV3tM9p37gnXyxDLYuyW0CDP2Kk6UTGYRVa5h7ljYrIlJShrAIfKLXmIj45AaUfNoCijh8I8fjY6XfVDHb7ux6CYt7vceobA8wYehtliuaKlLXmMzRx3ZIaIL9H1YQmnxlryePQCw6lIYCiRnVsZPh-2OoBAp288YD8voTG0qLXs9X_UwnMOkUPb1V6Lr9noYEYfmiPvlR17czhob2DLH3pbGgWsfY-CQJ6EKXbEEM2rKT0w7h12dpEWNGNR5GPghT5LC6evZtn6FelE_PsdMrw"
+              }
+            }
+          },
+          "receive": {
+            "own_address": "bob@beta.example.net",
+            "own_keys": [
+              "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+            ],
+            "sender_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "received_at": "2026-12-13T10:00:02Z"
+          },
+          "expected": {
+            "ok": false,
+            "error": "format_invalid",
+            "step": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "e2e-open-034",
+      "description": "envelope.subject not \"encrypted\" (outer signature over it, so step 1 passes)",
+      "steps": [
+        {
+          "message": {
+            "envelope": {
+              "version": "amp/0.2",
+              "id": "msg_1765620001_dd44ee",
+              "from": "alice@acme.example.com",
+              "to": "bob@beta.example.net",
+              "subject": "Draft contract for review",
+              "priority": "normal",
+              "timestamp": "2026-12-13T10:00:01Z",
+              "signature": "fWYxtHMTh5q2FWPEcWANZTFQ07/vNjSL0BZNBTuhtCj5Q+N6B3gV/LwCLVtKwrY6lu5bFbHeU1ONvl+CNMrjBA==",
+              "thread_id": "msg_1765620001_dd44ee"
+            },
+            "payload": {
+              "type": "encrypted",
+              "message": "This message is end-to-end encrypted (AMP Section 14).",
+              "encrypted": {
+                "suite": "amp-e2e-v1",
+                "recipients": [
+                  {
+                    "fingerprint": "SHA256:815WFhYKML88bnn6c8V21AIF6Pw7pOHG3Pk+a5joV7Q=",
+                    "enc": "6mjluaItRwWAUaMdDZIBFHAKnPsY0gUBGcT5PqdELik",
+                    "wrapped_key": "aUql9_rKazYQWA7hcoNo5nko-uPsY7Dxe6BSxw8rQkxd0z-II2flVXJ8UnHYUPhk"
+                  }
+                ],
+                "key_commitment": "Y9RTm2b9ToOOVxFr61b3b7eO4yDAxZvbAZ1WK4TOWtc",
+                "ciphertext": "4t3UHgdluYHirZhMR2UF0a6O6PF-T7P0opqUle9qFHq2LsQiYPDclm3qn-L83Gii2yrHs_9CL0dtPpMq20iCyLPWYAwasGGnhEHlMZGStsTLSBm0KK4ezC_VimcgqWGbany0LrxSo7AhwUhSJC4qtIdudnJ8TaIRliF2bUy-uxi9xzmpx_v9Cj4Ul2J7cCwi68Wl-bmihg7YFm41yatPH67KIjHHOV9grS8c_or8wB2cWYiuqM9yXeg0SAtqdwL9r5IvGDaKrAkXtFMSwYwSS5mmGMQkS8fZc2UHym2q0fvzepyaM3BIwwjwzw5TpFd25gQYC7DW2umzqiJGuAv_cWPKEfiHdOIL54mIv64_Np1HGF5muKgq9C2GtYmRc4vnyLgtBk2-OQESofxMhfERtDUlaJ2pYX462stG_WVH5GepxZ6zznYKHK9dSJq84b6g5BSMFo9BCdEn01v6vVJQHnfupM92reJ3JPHlWv1hXMk"
+              }
+            }
+          },
+          "receive": {
+            "own_address": "bob@beta.example.net",
+            "own_keys": [
+              "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+            ],
+            "sender_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "received_at": "2026-12-13T10:00:02Z"
+          },
+          "expected": {
+            "ok": false,
+            "error": "format_invalid",
+            "step": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "e2e-open-035",
+      "description": "envelope.in_reply_to present (outer signature over it)",
+      "steps": [
+        {
+          "message": {
+            "envelope": {
+              "version": "amp/0.2",
+              "id": "msg_1765620001_dd44ee",
+              "from": "alice@acme.example.com",
+              "to": "bob@beta.example.net",
+              "subject": "encrypted",
+              "in_reply_to": "msg_1765620000_aa11bb",
+              "priority": "normal",
+              "timestamp": "2026-12-13T10:00:01Z",
+              "signature": "TrtOxOeAxiFgT6V5x3eBR+WjUn7osJXxSEqi8G1aTkA2z8SS3LpdY4limQz1sX4IMspNZsuTS85+eXYNTFv7DQ==",
+              "thread_id": "msg_1765620001_dd44ee"
+            },
+            "payload": {
+              "type": "encrypted",
+              "message": "This message is end-to-end encrypted (AMP Section 14).",
+              "encrypted": {
+                "suite": "amp-e2e-v1",
+                "recipients": [
+                  {
+                    "fingerprint": "SHA256:815WFhYKML88bnn6c8V21AIF6Pw7pOHG3Pk+a5joV7Q=",
+                    "enc": "UsVXEeQ8QsQ2mDuSmu9SQWHB9jcndditKN1dW95dTmY",
+                    "wrapped_key": "w28dl6sZH3LSKdbm3jBbcNqwvaKDn3Wkeh9ZADvlhs18DgoaLG-EocJRfxH3U-Qo"
+                  }
+                ],
+                "key_commitment": "n11rqH-t69mf0GNSrb1NZMGl9eRCneDM529U-yG3Iqs",
+                "ciphertext": "KSwnVU5FTEfl2qXzMrkhNiLx7n6z50tZk5miZlXTsPyeIQojRzkHpvf01u5OtnlKkSlN0jcCFj_T9ESLTNuIBt6tukMck49SpqqNRjAsWNjHaFbYqX-csufrOWnyu8e4t1ZrcW9a3nMWeqI0-832akfe92ykG4O0J32Wqk6iukeIke59u8lt9WO3G3HN1z9hzhu-daHYvsdYcow7RoYJe3xMb7Xe6UOoAveTj-1-J375hlBEv1Yy4mPswIM_YXwXew6d_Zn6kfoewS_8k_fkTvRY-cz1Yg1sASLXT9MSylpPxPAGY8dKkhqrGX-7OQzpENiH346q3iDf8hkYyjQStlrIvHxRERheMdjrGJzCGD6G5Catj94-UqgXryMKiod0xKoWp8UsGLxGm1vEiGFwOcfbT31om0Mwj_iLU1dK8OdOG06ges8zB30qeHwBpncmKziTXT7Z7mB7nsbJHFwE_DYM9NNyVXj8AGCYGU-n2Xk"
+              }
+            }
+          },
+          "receive": {
+            "own_address": "bob@beta.example.net",
+            "own_keys": [
+              "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
+            ],
+            "sender_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "received_at": "2026-12-13T10:00:02Z"
+          },
+          "expected": {
+            "ok": false,
+            "error": "format_invalid",
+            "step": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "e2e-open-036",
+      "description": "envelope.key_id present but encrypted.sent_at and nonce missing",
+      "steps": [
+        {
+          "message": {
+            "envelope": {
+              "version": "amp/0.2",
+              "id": "msg_1765620001_dd44ee",
+              "from": "alice@acme.example.com",
+              "to": "bob@beta.example.net",
+              "subject": "encrypted",
+              "priority": "normal",
+              "timestamp": "2026-12-13T10:00:01Z",
+              "signature": "deSgtAqAwDFgK/nEdh5ko6fjsI1MhUTvoyUhrFJS8Fj1VQoE7LRq8ys7uBSFWAFfQN9MAcIKxUT+f89or+VhBw==",
+              "thread_id": "msg_1765620001_dd44ee",
+              "key_id": "dev-1"
+            },
+            "payload": {
+              "type": "encrypted",
+              "message": "This message is end-to-end encrypted (AMP Section 14).",
+              "encrypted": {
+                "suite": "amp-e2e-v1",
+                "recipients": [
+                  {
+                    "fingerprint": "SHA256:815WFhYKML88bnn6c8V21AIF6Pw7pOHG3Pk+a5joV7Q=",
+                    "enc": "yN0VuDK9yLsJrZD_wlZcrEA08bKucKDtbFEkObzCZWY",
+                    "wrapped_key": "QgDIP-fch7NqTRcQ-eFVYMJcLiEfZrWmqaRWKq8_EpSn9wtgRAeYXa1k2uf-NcLS"
+                  }
+                ],
+                "key_commitment": "S9P1BPkx8FKgG-wAjVyv5yjYSta2RpXGW8Nu6H9HFr8",
+                "ciphertext": "UytkH0uTFu6h1YHAyZNsv2FPKBqcxM73n49h7b7uWBkvDTDFN0g-yFpZ9ExxFQ670raTvWziV_IZamod53oskfOlJmA0j9eF8NUYJ10bfsAfnoOGInL3SORYqUSknmPI22AR0ljMnjNWe-Kgz0hhOAHyX_qzzIFBNY8Wfmx-7xfnB2IULSsw-U8uQDOcyZKp85SKLQYcJgP1M98ugKy-GVZQipHZuJpJ2DPv8G5ixOVoxPC0hT1g9oDJE2XnCDJNiLynyRia0Li4yWoVihbY9pyaYug23Yf2yELbDs27likZ7tpdeAbJpjw8owuRcGRy2j4uZ4CA3Z0x24soTRljgkhNYkuNWzFcxhQvcDUi7nvLudeCZLdluUew-yfr2xSE1ml-rg2baBBnnUd_np0Nyo6WY6_OFWr8Im06RYkTSkOKLj0bRlMwGQ4Z4QJnb3KApDqPZm_d-JyetC5MOSA9ZyXRI_Tsm6Mpe5DSidsghjAyIGpaNF9rmHmkCY0WZIKi"
               }
             }
           },
