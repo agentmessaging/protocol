@@ -95,6 +95,8 @@ When `"claim-key:v1"` is listed, the provider issues API keys against a signed o
 
 When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see [04 - Messages](04-messages.md#afp-attachments)). It never stores or scans them, so `attachment_limits` does not apply to them.
 
+When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
+
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
 ### Registration

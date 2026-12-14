@@ -286,4 +286,4 @@ signature = zWdUF74EcDZS7gSCW9A0q/sS81iTEOeSvJ+/Uoej4yQWpQG51EPYfI0IpkELQuo+gNZR
 
 ---
 
-Previous: [14 - End-to-End Encryption](14-end-to-end-encryption.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [14 - End-to-End Encryption](14-end-to-end-encryption.md) | Next: [16 - Tenant Notification Stream](16-tenant-notify.md)
