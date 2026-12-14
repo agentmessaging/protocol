@@ -1044,7 +1044,7 @@ wss://api.<provider>/v1/ws
 
 1. **Connect** to `wss://api.<provider>/v1/ws` (no token in URL)
 2. **Send** `auth` message with API key as the first frame (a tenant notification stream sends `notify.auth` instead, [16](16-tenant-notify.md#163-opening-the-stream-normative))
-3. **Receive** `connected` message on success, or `error` + connection close on failure
+3. **Receive** `connected` message on success (`notify.connected` on a notify stream), or `error` + connection close on failure
 4. **Send** `ping` every 30 seconds
 5. **Receive** messages and delivery confirmations
 6. **Disconnect** gracefully or on timeout (5 min inactivity)
@@ -1151,8 +1151,9 @@ The server MUST close the connection if no valid `auth` message is received with
 | `POST /v1/register` | 10/min |
 | `POST /v1/auth/claim-key/challenge` | 10/min per address, 30/min per client IP (example, [15.7](15-claim-key.md#157-rate-limits-normative)) |
 | `POST /v1/auth/claim-key` | 10/min per address, 30/min per client IP (example) |
-| `notify.auth` (WebSocket) | 10/min per client IP (example, [16.6](16-tenant-notify.md#166-rate-limits-normative)) |
+| `notify.auth` (WebSocket) | 10/min per client address (example, [16.6](16-tenant-notify.md#166-rate-limits-normative)) |
 | `POST /v1/tenants/{tenant}/notify-keys` | 10/min per caller (example) |
+| `GET`, `DELETE /v1/tenants/{tenant}/notify-keys` | 30/min per caller (example) |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |

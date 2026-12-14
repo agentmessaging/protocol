@@ -55,7 +55,8 @@ The prefix differs from agent API keys (`amp_live_sk_`, Section 03). A client or
 A notify key MUST be accepted only in the `notify.auth` frame ([16.3](#163-opening-the-stream-normative)). Every other endpoint and frame MUST refuse it as an invalid credential:
 
 - REST: `401 unauthorized`.
-- A WebSocket `auth` frame: an `error` frame with code `unauthorized`, then close, as for any invalid token (05, 08); with close code `4001` where the provider uses close codes ([16.3.1](#1631-close-codes)).
+- A WebSocket `auth` frame: an `error` frame with code `unauthorized`, then close, as for any invalid token (05, 08). The provider MAY use close code `4001`.
+- The reverse: a `notify.auth` frame whose token is not a notify key (for example an agent API key) gets an `error` frame with code `unauthorized` and close `4001`. The key is known not to be a notify key.
 
 In particular a notify key cannot call send, fetch, acknowledge, read, register, resolve or any key-management endpoint.
 
@@ -67,6 +68,8 @@ Notify keys are managed by a person with authority over the **whole tenant** (al
 - An owner User Key (`uk_`, 03) MUST NOT be enough. It is handed to agents in configuration and prompts, so any agent holding it could mint a tenant-wide key.
 - Ownership of some agents in the tenant MUST NOT be enough (03 allows several owners in one tenant).
 
+In the examples below, `<tenant administrator credential>` is such a credential, never a `uk_` User Key.
+
 A request without a credential gets `401 unauthorized`. A caller without that authority gets `403 forbidden`. A provider SHOULD give the same `403` for a tenant that does not exist, so that the endpoint does not reveal which tenants exist.
 
 `{tenant}` is the tenant name, as in the registration response (03).
@@ -75,7 +78,7 @@ A request without a credential gets `401 unauthorized`. A caller without that au
 
 ```http
 POST /v1/tenants/{tenant}/notify-keys
-Authorization: Bearer <tenant owner credential>
+Authorization: Bearer <tenant administrator credential>
 Content-Type: application/json
 
 {"label": "front desk"}
@@ -101,7 +104,7 @@ Cache-Control: no-store
 
 ```http
 GET /v1/tenants/{tenant}/notify-keys
-Authorization: Bearer <tenant owner credential>
+Authorization: Bearer <tenant administrator credential>
 
 Response: 200 OK
 {
@@ -118,7 +121,7 @@ The list MUST NOT contain the key or its hash. `last_used_at` (the last successf
 
 ```http
 DELETE /v1/tenants/{tenant}/notify-keys/{id}
-Authorization: Bearer <tenant owner credential>
+Authorization: Bearer <tenant administrator credential>
 
 Response: 204 No Content
 ```
@@ -153,11 +156,13 @@ Frames use the envelope of Section 08: `{"type": ..., "data": {...}}` for events
 | `4001` | `unauthorized` | The provider has established that the key is unknown, malformed or revoked | Stop. Do not reconnect with this key. Report to the operator. |
 | `4002` | `stream_limit` | The tenant already has the maximum number of streams open | Reconnect after at least 60 seconds. If it repeats and no other gateway of yours holds the key, assume the key is stolen: rotate it ([16.2.3](#1623-endpoints)). |
 | `4029` | `rate_limited` | Too many sign-in attempts from this client address | Reconnect after at least 60 seconds. |
-| `1008` | `auth_timeout` | No valid first frame within 10 seconds | Reconnect with backoff ([16.7](#167-client-behaviour-informative)). |
+| `1008` | `auth_timeout` | No valid first frame within 10 seconds (see below) | Reconnect with backoff ([16.7](#167-client-behaviour-informative)). |
 | `1011` | `internal_error` | The provider could not check the key, or could not deliver an event to this stream ([16.4.2](#1642-delivery-guarantee)) | Reconnect with backoff. |
 | other | | Network loss, provider restart (`1001`, `1006`, ...) | Reconnect with backoff. |
 
-- A provider MUST close with `4001` only when it has established that the key is bad. When it cannot check the key (for example its key store fails), it closes with `1011`. When no valid first frame arrives in time, it closes with `1008`, on every socket. A client stops only on `4001`.
+- On a notify stream, a provider MUST close with `4001` only when it has established that the key is bad. When it cannot check the key (for example its key store fails), it closes with `1011`. A client stops only on `4001`.
+- **Auth timeout.** A socket that has sent no valid first frame within 10 seconds is not yet an agent socket or a notify stream, so the provider cannot tell which it would have been. A provider that advertises `tenant-notify:v1` MUST NOT close such a socket with `4001`, because a slow notify client would then stop for good. It SHOULD close with `1008`.
+- Close codes for authenticated agent sockets, and for refused agent `auth` frames, are unchanged by this section.
 - `4003` is taken: Section 07 uses it for suspended agents (`agent_suspended`). It is not used on notify streams.
 - A provider's WebSocket frame size limit, if it has one, is provider-defined. Notify clients send only small frames.
 
@@ -165,7 +170,7 @@ Frames use the envelope of Section 08: `{"type": ..., "data": {...}}` for events
 
 All addresses in events are lowercase ASCII, as in Section 02. A client compares addresses without regard to case.
 
-**Scope.** A tenant's stream covers every agent registered in the tenant, at any scope depth (02): `kai@acme.example.com` and `ci@agents-web.github.acme.example.com` alike. Person mailboxes ([13](13-person-principals.md)) are not included in v1.
+**Scope.** A tenant's stream covers every agent registered in the tenant, at any scope depth (02): `kai@acme.amp.example.com` and `ci@agents-web.github.acme.amp.example.com` alike. Person mailboxes ([13](13-person-principals.md)) are not included in v1.
 
 **The counting rule.** One rule governs both `pending.summary` and `message.queued`: a message counts when it is **queued, unexpired and unacknowledged in the recipient's relay queue**.
 
@@ -225,7 +230,7 @@ A provider MAY skip an event when every message it would cover has already been 
 
 ### 16.4.2 Delivery guarantee
 
-- The provider MUST start collecting events for the stream **before** it reads the queue for `pending.summary`. Every message still counted from before that point is in the summary. Every message that enters the queue after it produces a `message.queued` event on this stream. A message may appear in both; the client treats both as "this agent may have mail".
+- The provider MUST start collecting events for the stream **before** it reads the queue for `pending.summary`. Every message still counted from before that point is in the summary, unless the summary is truncated or unavailable; then the client wakes every agent it manages ([16.4](#164-events-normative), [16.7](#167-client-behaviour-informative)). Every message that enters the queue after that point produces a `message.queued` event on this stream. A message may appear in both; the client treats both as "this agent may have mail".
 - Every open stream of the tenant receives every event. A provider that runs on several nodes MUST deliver an event to the tenant's streams whichever node queued the message, or MUST NOT advertise `tenant-notify:v1`.
 - If a provider cannot deliver an event to an open stream, it MUST close that stream with `1011`. The client reconnects and gets a new summary, so nothing falls into the gap.
 - In a [06a](06a-local-networks.md) mesh, each host is a provider. A stream covers the messages queued on that host only.
@@ -233,7 +238,7 @@ A provider MAY skip an event when every message it would cover has already been 
 ## 16.5 Privacy and security (Normative)
 
 - **Content.** An event and the summary reveal nothing of a message's content, sender, subject or thread. A provider MUST NOT add fields that do.
-- **Directory and activity.** A notify key does reveal the tenant's directory and activity pattern. That includes the full address of every agent that receives queued mail (otherwise only an agent key can list the directory), when and how much mail each one gets, and when each agent drains its queue. It also shows, by the absence of events, which agents take mail live, and when a known `message_id` reached the queue. Owners hold the key as tightly as an agent key.
+- **Directory and activity.** A notify key does reveal the tenant's directory and activity pattern. That includes the full address of every agent that receives queued mail (otherwise only an agent key can list the directory), when and how much mail each one gets, and when each agent drains its queue. On a provider that does not keep pushed messages in the queue, it also shows, by the absence of events, which agents take mail live. And it shows when a known `message_id` reached the queue. Owners hold the key as tightly as an agent key.
 - **Scope.** A notify key is bound to one tenant. Events for other tenants MUST NOT reach its streams, and a key MUST NOT be usable to discover other tenants.
 - **Storage.** Only a hash of the key is stored ([16.2.3](#1623-endpoints)). A database leak does not give working keys.
 - **Transport.** `wss://` only, except inside a trusted local network ([06a](06a-local-networks.md)). The key is sent in the first frame, never in the URL (05, 08).
@@ -274,7 +279,7 @@ A provider advertises the extension in `/v1/info`:
 "capabilities": ["federation", "webhooks", "websockets", "tenant-notify:v1"]
 ```
 
-`tenant-notify:v1` requires 16.2 through 16.6. A client MUST NOT send `notify.auth` to a provider that does not list it. Such a provider closes the socket as for any first frame that is not `auth` (05).
+`tenant-notify:v1` requires 16.2 through 16.6 and 16.9. A client MUST NOT send `notify.auth` to a provider that does not list it. Such a provider closes the socket as for any first frame that is not `auth` (05).
 
 ## 16.9 Errors (Normative)
 
