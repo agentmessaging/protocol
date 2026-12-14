@@ -113,6 +113,21 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Medium | `read_receipt_sent` is `true` only if the receipt was delivered or retained for the sender | [12 - Notification](12-notification.md#124-acknowledgement-and-state-in-relay-mode-normative-for-notifyv1) |
 | Medium | A stale cursor returns `410 cursor_expired` | [12 - Notification](12-notification.md#123-a-cheap-what-is-new-call-normative-for-notifyv1-providers-with-a-relay-queue) |
 
+## 10. Tenant notification stream (only if `tenant-notify:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Notify keys stored only as a hash; the key is shown once, with `Cache-Control: no-store` | [16 - Tenant Notify](16-tenant-notify.md#1623-endpoints) |
+| Critical | A notify key is refused everywhere except `notify.auth` | [16 - Tenant Notify](16-tenant-notify.md#1622-what-a-notify-key-can-do) |
+| Critical | Only a credential with authority over the whole tenant manages notify keys; never an agent key or an owner User Key | [16 - Tenant Notify](16-tenant-notify.md#1623-endpoints) |
+| High | Events and the summary carry no subject, sender, payload, attachment or thread | [16 - Tenant Notify](16-tenant-notify.md#165-privacy-and-security-normative) |
+| High | Events collected before the summary is read; an undeliverable event closes the stream with `1011` | [16 - Tenant Notify](16-tenant-notify.md#1642-delivery-guarantee) |
+| High | One counting rule for `pending.summary` and `message.queued`; every counted message covered by an event within 10 s | [16 - Tenant Notify](16-tenant-notify.md#164-events-normative) |
+| High | Every node delivers events to every stream of the tenant | [16 - Tenant Notify](16-tenant-notify.md#1642-delivery-guarantee) |
+| High | Revocation closes the key's streams with `4001` at once, within 60 s at most | [16 - Tenant Notify](16-tenant-notify.md#1623-endpoints) |
+| High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
+| Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
+
 ---
 
 Previous: [Appendix A — Prompt Injection Patterns](appendix-a-injection-patterns.md) | Back to: [01 - Overview](01-overview.md)

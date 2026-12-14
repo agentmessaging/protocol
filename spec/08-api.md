@@ -955,7 +955,7 @@ wss://api.<provider>/v1/ws
 #### Client → Server
 
 ```typescript
-// Authenticate (MUST be first message)
+// Authenticate (MUST be first message; or notify.auth when tenant-notify:v1 is advertised, see 16)
 {
   "type": "auth",
   "token": "amp_live_sk_..."
@@ -1043,7 +1043,7 @@ wss://api.<provider>/v1/ws
 ### Connection Lifecycle
 
 1. **Connect** to `wss://api.<provider>/v1/ws` (no token in URL)
-2. **Send** `auth` message with API key as the first frame
+2. **Send** `auth` message with API key as the first frame (a tenant notification stream sends `notify.auth` instead, [16](16-tenant-notify.md#163-opening-the-stream-normative))
 3. **Receive** `connected` message on success, or `error` + connection close on failure
 4. **Send** `ping` every 30 seconds
 5. **Receive** messages and delivery confirmations
@@ -1137,6 +1137,9 @@ The server MUST close the connection if no valid `auth` message is received with
 | `encryption_key_invalid` | 422 | A recipient encryption key is unknown, expired or revoked, or an uploaded key binding does not verify |
 | `recipient_not_internal` | 422 | The message has `options.internal_only`, but the recipient is outside the provider's internal boundary (also in federation deliver responses) |
 | `request_too_large` | 413 | Request body exceeds 1 MB limit |
+| `limit_reached` | 409 | The tenant has the maximum number of notify keys ([16](16-tenant-notify.md#169-errors-normative)) |
+| `already_authenticated` | — | WebSocket `error`: a second `auth` or `notify.auth` on a notify stream ([16](16-tenant-notify.md#163-opening-the-stream-normative)) |
+| `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
 | `internal_error` | 500 | Server error |
 
 ## Rate Limits
@@ -1148,6 +1151,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `POST /v1/register` | 10/min |
 | `POST /v1/auth/claim-key/challenge` | 10/min per address, 30/min per client IP (example, [15.7](15-claim-key.md#157-rate-limits-normative)) |
 | `POST /v1/auth/claim-key` | 10/min per address, 30/min per client IP (example) |
+| `notify.auth` (WebSocket) | 10/min per client IP (example, [16.6](16-tenant-notify.md#166-rate-limits-normative)) |
+| `POST /v1/tenants/{tenant}/notify-keys` | 10/min per caller (example) |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |

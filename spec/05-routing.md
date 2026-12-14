@@ -129,7 +129,7 @@ wss://api.crabmail.ai/v1/ws
 
 ### Authentication
 
-After opening the connection, the client MUST send an `auth` message as the first frame:
+After opening the connection, the client MUST send an `auth` message as the first frame (or `notify.auth` when the provider advertises `tenant-notify:v1`, see [16](16-tenant-notify.md)):
 
 ```json
 {"type": "auth", "token": "amp_live_sk_..."}
@@ -158,7 +158,7 @@ The server responds with either:
 The server MUST close the connection if:
 - No `auth` message is received within 10 seconds of connection
 - The `auth` message contains an invalid token
-- The first message is not of type `auth`
+- The first message is not of type `auth` (or `notify.auth` on a provider that advertises `tenant-notify:v1`)
 
 ### Message Format
 
