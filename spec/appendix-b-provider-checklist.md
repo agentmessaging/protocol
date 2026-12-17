@@ -128,6 +128,18 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
 
+## 11. Device approval (only if `device-approval:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Every poll is signed with the request's public key and its `timestamp_ms` only increases; a device code alone learns and collects nothing | [17 - Device Approval](17-device-approval.md#1742-processing) |
+| Critical | The API key is issued and the request marked collected in one atomic step; two polls never both get a key | [17 - Device Approval](17-device-approval.md#1743-approved) |
+| Critical | Approval needs a signed-in person and an explicit `POST` with CSRF protection; opening the link approves nothing | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| High | The approval page shows agent name, runtime, key fingerprint, user code and request origin, escaped | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| High | Device codes stored only as a hash, never in a URL; requests live at most 15 minutes | [17 - Device Approval](17-device-approval.md#172-create-a-device-request-normative) |
+| High | The flow never re-registers an existing name | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| Medium | Wrong user-code entries limited per person and IP; pending requests capped per key and IP | [17 - Device Approval](17-device-approval.md#176-rate-limits-normative) |
+
 ---
 
 Previous: [Appendix A — Prompt Injection Patterns](appendix-a-injection-patterns.md) | Back to: [01 - Overview](01-overview.md)

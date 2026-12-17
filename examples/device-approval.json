@@ -1,0 +1,60 @@
+{
+  "_comment": "Example device-approval registration (17 - Device Approval): create the request, the person approves it, the agent polls with a signed body. The key is RFC 8032 test 1; the poll signature is exact (tests/test-vectors.json, device_approval_poll).",
+
+  "create_request": {
+    "agent_name": "backend-architect",
+    "public_key": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "key_algorithm": "Ed25519",
+    "runtime": "claude-code",
+    "alias": "Backend Architect"
+  },
+
+  "create_response": {
+    "device_code": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+    "user_code": "WDJB-MJHT",
+    "verification_url": "https://amp.example.com/device",
+    "verification_url_complete": "https://amp.example.com/device?user_code=WDJB-MJHT",
+    "expires_in": 600,
+    "poll_interval": 5
+  },
+
+  "shown_to_person": {
+    "agent_name": "backend-architect",
+    "runtime": "claude-code",
+    "alias": "Backend Architect",
+    "fingerprint": "SHA256:If4x36FUomFia/hUBG/SJxt77UtqvkWqWId+9H+XIbk=",
+    "user_code": "WDJB-MJHT",
+    "requested_from": "203.0.113.7",
+    "tenant_chosen": "acme"
+  },
+
+  "poll_request": {
+    "device_code": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+    "timestamp_ms": 1797508805000,
+    "signature": "lZxE0n2B96HKNVaqG7dmg7emd2uGHrv7pkqcHYFBeE+PSCH9cGndJgUqqq8oGFcLU9+bH3ry4I8M47WV4akiAg=="
+  },
+
+  "poll_response_pending": {
+    "status": "pending"
+  },
+
+  "poll_response_approved": {
+    "status": "approved",
+    "address": "backend-architect@acme.amp.example.com",
+    "short_address": "backend-architect@acme.amp.example.com",
+    "local_name": "backend-architect",
+    "agent_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+    "tenant_id": "ten_acme",
+    "tenant": "acme",
+    "owner_id": "usr_12345",
+    "api_key": "amp_live_sk_xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "key_delivery": "response",
+    "provider": {
+      "name": "amp.example.com",
+      "endpoint": "https://api.amp.example.com/v1",
+      "route_url": "https://api.amp.example.com/v1/route"
+    },
+    "fingerprint": "SHA256:If4x36FUomFia/hUBG/SJxt77UtqvkWqWId+9H+XIbk=",
+    "registered_at": "2026-12-17T12:01:10Z"
+  }
+}
