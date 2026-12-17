@@ -1,5 +1,5 @@
 {
-  "_comment": "Example device-approval registration (17 - Device Approval): create the request, the person approves it, the agent polls with a signed body. The key is RFC 8032 test 1; the poll signature is exact (tests/test-vectors.json, device_approval_poll).",
+  "_comment": "Example device-approval registration (17 - Device Approval): create the request, the person approves it, the agent polls with a signed body. The client called https://api.amp.example.com/v1, so the signed host is api.amp.example.com. The key is RFC 8032 test 1; the poll signature is exact (tests/test-vectors.json, device_approval_poll).",
 
   "create_request": {
     "agent_name": "backend-architect",
@@ -31,7 +31,7 @@
   "poll_request": {
     "device_code": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
     "timestamp_ms": 1797508805000,
-    "signature": "lZxE0n2B96HKNVaqG7dmg7emd2uGHrv7pkqcHYFBeE+PSCH9cGndJgUqqq8oGFcLU9+bH3ry4I8M47WV4akiAg=="
+    "signature": "utQNqo+ZMbOvRsnWDeG2ut9ufKJ8CQLen/jzHx7kCT81xHlTQUUHCXNy8AVji1u8R9xjh47sxxicYIZDV4TTBw=="
   },
 
   "poll_response_pending": {

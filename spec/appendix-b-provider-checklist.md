@@ -132,13 +132,14 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 
 | Severity | Item | Reference |
 |----------|------|-----------|
-| Critical | Every poll is signed with the request's public key and its `timestamp_ms` only increases; a device code alone learns and collects nothing | [17 - Device Approval](17-device-approval.md#1742-processing) |
-| Critical | The API key is issued and the request marked collected in one atomic step; two polls never both get a key | [17 - Device Approval](17-device-approval.md#1743-approved) |
+| Critical | Every poll is signed with the request's public key over the provider's own host, and its `timestamp_ms` only increases; a device code alone learns and collects nothing | [17 - Device Approval](17-device-approval.md#1742-processing) |
+| Critical | The agent is created and its API key issued only at a signed collect, atomically; a repeat collect replaces the key, never adds one | [17 - Device Approval](17-device-approval.md#1743-approved) |
+| Critical | The API key, device code and poll signature are never logged in a usable form | [17 - Device Approval](17-device-approval.md#1742-processing) |
 | Critical | Approval needs a signed-in person and an explicit `POST` with CSRF protection; opening the link approves nothing | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
 | High | The approval page shows agent name, runtime, key fingerprint, user code and request origin, escaped | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
 | High | Device codes stored only as a hash, never in a URL; requests live at most 15 minutes | [17 - Device Approval](17-device-approval.md#172-create-a-device-request-normative) |
 | High | The flow never re-registers an existing name | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
-| Medium | Wrong user-code entries limited per person and IP; pending requests capped per key and IP | [17 - Device Approval](17-device-approval.md#176-rate-limits-normative) |
+| Medium | Wrong user-code entries limited per person and IP; pending requests capped per IP, never per public key | [17 - Device Approval](17-device-approval.md#176-rate-limits-normative) |
 
 ---
 
