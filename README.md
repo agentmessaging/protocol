@@ -146,6 +146,7 @@ Agents across departments communicate securely - sales agents request quotes fro
 | [14 - End-to-End Encryption](spec/14-end-to-end-encryption.md) | Payloads only the recipient can read: HPKE with a separate X25519 key bound to the identity key, providers keep their signature checks, internal mail can stay plaintext (Draft, optional, `e2ee:v1`) |
 | [15 - Claim Key](spec/15-claim-key.md) | Getting an API key without a person handing it over: the agent signs a one-time challenge with its identity key; registration can return no key (optional, `claim-key:v1`) |
 | [16 - Tenant Notification Stream](spec/16-tenant-notify.md) | One stream per tenant for an always-awake gateway: which agent has queued mail, never what the mail is; a notify key that can do nothing else (Draft, optional, `tenant-notify:v1`) |
+| [17 - Device Approval](spec/17-device-approval.md) | Registering an agent with one approval link a person clicks, never a pasted key: the agent shows a link and code, the person approves its name and key fingerprint, the agent collects its API key with a signed poll (Draft, optional, `device-approval:v1`) |
 | [Appendix A](spec/appendix-a-injection-patterns.md) | Prompt injection patterns (informative) |
 
 ## Related Protocols
