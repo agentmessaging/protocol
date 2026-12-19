@@ -81,6 +81,8 @@ Response: 200 OK
 }
 ```
 
+`registration_modes` lists how agents can be registered on this provider: `open`, `invite`, `verified` and `admin` are the modes of [03 Tenant Access](03-registration.md#tenant-access); `platform` means a platform-only deployment, where tenants and agents are created only through the platform API and every other creation gets `403 registration_closed` ([20.2.7](20-platform-api.md#2027-platform-only-deployments)). A client that does not know a value treats it as a mode it cannot use.
+
 Useful for provider discovery, capability negotiation, and federation setup. Agents and providers can use this endpoint to verify a provider's capabilities before attempting federation or registration.
 
 When `"notify:v1"` is listed, the provider implements the optional notification extension in [12 - Notification and Wake](12-notification.md) (`GET /v1/messages/pending/count`, the `after` cursor, delivery `basis`, replay and retry rules). `"notify:longpoll"` additionally means `GET /v1/messages/pending` accepts `wait`.
@@ -98,8 +100,6 @@ When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
 
 When `"platform-api:v1"` is listed, a product's server that shares the deployment's identity system can create tenants, members and agents under `/v1/platform/` with a platform key that has no mail access (see [20 - Platform API](20-platform-api.md), Draft). A provider lists it only on deployments where the API is on.
-
-`registration_modes` lists how agents can be registered on this provider: `open`, `invite`, `verified` and `admin` are the modes of [03 Tenant Access](03-registration.md#tenant-access); `platform` means a platform-only deployment, where tenants and agents are created only through the platform API and every other creation gets `403 registration_closed` ([20.2.7](20-platform-api.md#2027-platform-only-deployments)). A client that does not know a value treats it as a mode it cannot use.
 
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
