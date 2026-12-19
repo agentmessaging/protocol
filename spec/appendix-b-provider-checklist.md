@@ -38,6 +38,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | API keys shown only once at registration | [07 - Security](07-security.md#api-key-security) |
 | High | Registration rate-limited (10/min default) | [08 - API](08-api.md#rate-limits) |
 | High | Owner authentication enabled for agent registration | [03 - Registration](03-registration.md#owner-authentication-recommended) |
+| High | If `registration-code:v1` is advertised: codes stored hashed, single use (consumed atomically with the agent creation, not on a failed attempt), at most 15 minutes, never re-register an existing name | [18 - Registration Codes](18-registration-codes.md#184-registering-with-a-code-normative) |
 | High | Sender verification: `from` field matches authenticated agent | [07 - Security](07-security.md#sender-verification) |
 | Medium | API keys use structured format (`amp_<env>_<type>_<random>`) | [07 - Security](07-security.md#api-key-format) |
 

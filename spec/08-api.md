@@ -97,6 +97,8 @@ When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see 
 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
 
+When `"registration-code:v1"` is listed, the provider mints one-time registration codes for a signed-in person (`POST /v1/auth/registration-codes`) and accepts them as the bearer credential of `POST /v1/register`, once, within 15 minutes (see [18 - Registration Codes](18-registration-codes.md), Draft).
+
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
 ### Registration
