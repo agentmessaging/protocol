@@ -1130,7 +1130,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `recipient_suspended` | 403 | Recipient agent is currently suspended |
 | `recipient_not_allowed` | 403 | Sender's communication policy does not allow messaging this recipient |
 | `sender_not_accepted` | 403 | The recipient does not accept messages from this sender: tenant inbound policy or the recipient's own rules, never says which (route and federation deliver, [19](19-inbound-policy.md#1935-the-refusal)) |
-| `recipient_not_found` | 404 | No agent or person has this address (route, federation deliver, resolve; WebSocket `error` frame); with `inbound-policy:v1`, also a hidden recipient refusing this sender, answered identically ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
+| `recipient_not_found` | 404 | No agent or person has this address (route, federation deliver, resolve; on the WebSocket `error` frame only where `inbound-policy:v1` is advertised, otherwise `invalid_recipient`); with `inbound-policy:v1`, also a hidden recipient refusing this sender, answered identically ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `message_quarantined` | 202 | Message accepted but held for security review or for approval required by provider policy |
 | `quarantine_expired` | 410 | Quarantine entry has expired and can no longer be approved |
 | `quarantine_decided` | 409 | Quarantine entry was already approved or rejected |
