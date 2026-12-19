@@ -38,7 +38,6 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | API keys shown only once at registration | [07 - Security](07-security.md#api-key-security) |
 | High | Registration rate-limited (10/min default) | [08 - API](08-api.md#rate-limits) |
 | High | Owner authentication enabled for agent registration | [03 - Registration](03-registration.md#owner-authentication-recommended) |
-| High | If `registration-code:v1` is advertised: codes stored hashed, single use (consumed atomically with the agent creation, not on a failed attempt), at most 15 minutes, never re-register an existing name | [18 - Registration Codes](18-registration-codes.md#184-registering-with-a-code-normative) |
 | High | Sender verification: `from` field matches authenticated agent | [07 - Security](07-security.md#sender-verification) |
 | Medium | API keys use structured format (`amp_<env>_<type>_<random>`) | [07 - Security](07-security.md#api-key-format) |
 
@@ -128,6 +127,21 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | Revocation closes the key's streams with `4001` at once, within 60 s at most | [16 - Tenant Notify](16-tenant-notify.md#1623-endpoints) |
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
+
+## 12. Registration codes (only if `registration-code:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Codes match `amp_(live\|test)_rc_` + at least 256 random bits, stored only as a hash, shown once with `Cache-Control: no-store`, never logged or sent to error tracking | [18 - Registration Codes](18-registration-codes.md#183-minting-a-code-normative) |
+| Critical | Registration with a code checks, in order, rate limit, format, code by hash, pin, minter; every failure before the body checks is the same `401 invalid_registration_code` | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
+| Critical | The code is consumed in the same atomic step as the agent creation, in a store all nodes share; a failed request does not consume it | [18 - Registration Codes](18-registration-codes.md#1852-single-use-and-attempts) |
+| Critical | The minter's account and right to add agents to the tenant are checked again when the code is used | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
+| Critical | Only a signed-in person mints; never an agent API key, User Key, notify key, platform key, administrative or mesh credential, or a code | [18 - Registration Codes](18-registration-codes.md#who-may-mint) |
+| Critical | A code is refused everywhere except the `Authorization` header of `POST /v1/register`, and never re-registers an existing name (`409 name_taken`, even with a `proof`) | [18 - Registration Codes](18-registration-codes.md#1854-what-a-code-cannot-do) |
+| High | Codes live at most 15 minutes (valid while now < `expires_at`); a pinned code registers only its pinned key | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
+| High | Minting answers the same `403 tenant_access_denied` for a missing tenant and a forbidden one | [18 - Registration Codes](18-registration-codes.md#processing) |
+| High | A code ends after 10 failed requests; requests with a code count against the `POST /v1/register` limit; minting limited per person and client address | [18 - Registration Codes](18-registration-codes.md#187-rate-limits-normative) |
+| Medium | Minters can revoke unused codes, and are told when a code registers an agent | [18 - Registration Codes](18-registration-codes.md#186-security-normative) |
 
 ---
 
