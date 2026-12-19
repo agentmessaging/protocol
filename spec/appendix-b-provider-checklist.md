@@ -138,9 +138,10 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | The minter's account and right to add agents to the tenant are checked again when the code is used | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
 | Critical | Only a signed-in person mints; never an agent API key, User Key, notify key, platform key, administrative or mesh credential, or a code | [18 - Registration Codes](18-registration-codes.md#who-may-mint) |
 | Critical | A code is refused everywhere except the `Authorization` header of `POST /v1/register`, and never re-registers an existing name (`409 name_taken`, even with a `proof`) | [18 - Registration Codes](18-registration-codes.md#1854-what-a-code-cannot-do) |
-| High | Codes live at most 15 minutes (valid while now < `expires_at`); a pinned code registers only its pinned key | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
+| High | Codes live at most 15 minutes (valid while now < `expires_at`); a pinned code registers only its pinned Ed25519 key; a code is bound to the tenant id, so a re-created tenant does not accept old codes | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
 | High | Minting answers the same `403 tenant_access_denied` for a missing tenant and a forbidden one | [18 - Registration Codes](18-registration-codes.md#processing) |
-| High | A code ends after 10 failed requests; requests with a code count against the `POST /v1/register` limit; minting limited per person and client address | [18 - Registration Codes](18-registration-codes.md#187-rate-limits-normative) |
+| High | A code ends after at most 10 failed requests; requests with a code count against the `POST /v1/register` limit; minting limited per person and client address | [18 - Registration Codes](18-registration-codes.md#187-rate-limits-normative) |
+| High | A `proof` for a name that does not exist creates nothing (`401 invalid_proof`), so recovery never leaves an agent without an owner | [18 - Registration Codes](18-registration-codes.md#1855-proof-requests-create-nothing) |
 | Medium | Minters can revoke unused codes, and are told when a code registers an agent | [18 - Registration Codes](18-registration-codes.md#186-security-normative) |
 
 ---

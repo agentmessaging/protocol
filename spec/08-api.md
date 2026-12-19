@@ -97,7 +97,7 @@ When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see 
 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
 
-When `"registration-code:v1"` is listed, `POST /v1/register` accepts a one-time registration code (`amp_live_rc_`) as its bearer credential: one tenant, one registration, at most 15 minutes, optionally pinned to one public key, never for an existing name. The provider SHOULD also let a signed-in person mint and revoke codes (`/v1/auth/registration-codes`) (see [18 - Registration Codes](18-registration-codes.md), Draft).
+When `"registration-code:v1"` is listed, `POST /v1/register` accepts a one-time registration code (`amp_(live|test)_rc_`) as its bearer credential: one tenant, one registration, at most 15 minutes, optionally pinned to one public key, never for an existing name. The provider SHOULD also let a signed-in person mint and revoke codes (`/v1/auth/registration-codes`) (see [18 - Registration Codes](18-registration-codes.md), Draft).
 
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
@@ -1113,6 +1113,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `tenant_access_denied` | 403 | The caller may not register agents in this tenant ([03](03-registration.md#403-forbidden-tenant-access)); minting a registration code for a tenant that does not exist or where the caller may not add agents (not distinguished, [18](18-registration-codes.md#183-minting-a-code-normative)) |
 | `not_found` | 404 | Resource not found |
 | `name_taken` | 409 | Agent name already exists |
+| `key_already_registered` | 409 | The public key belongs to another agent ([03](03-registration.md#409-conflict-duplicate-public-key)) |
 | `rate_limited` | 429 | Too many requests |
 | `attachment_too_large` | 413 | Attachment exceeds 25 MB limit |
 | `too_many_attachments` | 400 | More than 10 attachments per message |
