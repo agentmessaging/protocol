@@ -128,6 +128,24 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
 
+## 15. Message status (only if `message-status:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Status is answered only to the sending agent, bound to the provider's own agent record id (never a reusable client-chosen `agent_id`, never the `from` address) | [21 - Message Status](21-message-status.md#216-who-may-ask-normative) |
+| Critical | Status records deleted when the sending agent is deregistered or deleted; a new agent with a freed name or a reused `agent_id` sees nothing | [21 - Message Status](21-message-status.md#218-retention-normative) |
+| Critical | Notify, platform, User, administrator and mesh credentials, registration codes and person credentials get `401`; only an agent API key reads status (persons out of scope in v1) | [21 - Message Status](21-message-status.md#216-who-may-ask-normative) |
+| Critical | Any id the caller did not send, or an aged-out record, gives the identical `200 unknown` answer; lookup keyed by (the sending agent's internal record id, id) | [21 - Message Status](21-message-status.md#215-unknown-normative) |
+| Critical | Same tenant means membership in the provider's own records (19.2), never the address domain. Across tenants (and in Open-registration tenants) the held view: only the hand-over answer, quarantine decisions, and one final outcome at `expires_at` stamped `expires_at`, and no outcome at all when `expires_at` is under 24 h after sending; first forward and its answer shown at once; no ack, pickup or connect time | [21 - Message Status](21-message-status.md#217-privacy-normative) |
+| High | No message content, no `reason_text` and no remote free text in any answer; `error` only from 08 or the defining section, else `delivery_failed` | [21 - Message Status](21-message-status.md#213-outcomes-after-acceptance-normative) |
+| High | The exact-times opt-in is a tenant setting changed only by the tenant owner or an administrator, never by an agent, User, notify or platform key | [21 - Message Status](21-message-status.md#217-privacy-normative) |
+| High | Refusal after acceptance for an unknown or hidden recipient reported identically as `failed` / `recipient_not_found`; `sender_not_accepted` as `failed`; a copy held under 19.3.7 stays `queued` until expiry or an administrator's drop | [21 - Message Status](21-message-status.md#213-outcomes-after-acceptance-normative) |
+| High | Detection-hold details never shown; a rejected hold is `failed` / `message_rejected`, an expired hold `failed` / `quarantine_expired` | [21 - Message Status](21-message-status.md#213-outcomes-after-acceptance-normative) |
+| High | A copy handed over (push, return by `/pending`, forward) is `delivered`, never `expired` or recalled; no settlement, delivery or pickup after `expires_at`; transitions are atomic | [21 - Message Status](21-message-status.md#213-outcomes-after-acceptance-normative) |
+| Medium | Processing order: 405, then 401, then 429 with `Retry-After`, then 400; none depends on what exists | [21 - Message Status](21-message-status.md#214-the-answer-normative) |
+| Medium | Every answer carries `Cache-Control: no-store` | [21 - Message Status](21-message-status.md#214-the-answer-normative) |
+| Medium | Status call rate limited per agent | [21 - Message Status](21-message-status.md#219-rate-limits-normative) |
+
 ---
 
 Previous: [Appendix A — Prompt Injection Patterns](appendix-a-injection-patterns.md) | Back to: [01 - Overview](01-overview.md)
