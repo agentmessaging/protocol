@@ -1142,6 +1142,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `limit_reached` | 409 | The tenant has the maximum number of notify keys ([16](16-tenant-notify.md#169-errors-normative)) |
 | `already_authenticated` | — | WebSocket `error`: a second `auth` or `notify.auth` on a notify stream ([16](16-tenant-notify.md#163-opening-the-stream-normative)) |
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
+| `registration_closed` | 403 | Platform-only deployment: tenants and agents are created only through the platform API ([20.2.7](20-platform-api.md#2027-platform-only-deployments)) |
 | `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |
 | `owner_role_fixed` | 409 | Platform API: the tenant owner cannot be changed, re-roled or removed ([20](20-platform-api.md#2011-errors-normative)) |
 | `seat_limit_reached` | 403 | Platform API: no free seat for a new member ([20](20-platform-api.md#2011-errors-normative)) |

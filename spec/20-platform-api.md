@@ -118,6 +118,21 @@ A platform key MUST NOT be able to:
 - After a key is removed, the provider MUST refuse it on every node within 60 seconds.
 - Removing a key, or every key of a platform, changes no tenant, member or agent. They stay in the platform's scope and are reached with the platform's remaining or future keys. When the operator removes the platform itself, its tenants stay with their owners.
 
+### 20.2.7 Platform-only deployments
+
+An operator MAY make a deployment **platform-only**: on it, tenants and agents are created only through this API, so the platform alone decides who gets an address. A family or a company served by one platform is the typical case.
+
+On a platform-only deployment the provider MUST:
+
+1. Refuse every other way to create a tenant or an agent with `403 registration_closed`: `POST /v1/register` with a User Key or an invite code ([03](03-registration.md#tenant-access)), a registration code ([18](18-registration-codes.md)), device approval ([17](17-device-approval.md)), and every provider-defined path such as a sign-up page or a dashboard. It gives this answer before any check that depends on the tenant, the name or the key, so the answer says nothing about them.
+2. Not advertise `registration-code:v1` or `device-approval:v1`, and answer `404 not_found` on their endpoints.
+3. List `"registration_modes": ["platform"]` in `/v1/info` ([08](08-api.md#provider-info)) and no other mode.
+4. Keep every way an existing agent manages itself with its own credentials: re-registration with a proof ([03](03-registration.md#registering-an-existing-name-normative)), key rotation ([03](03-registration.md)), claim key ([15](15-claim-key.md)) and `/v1/agents/me` ([08](08-api.md)). None of them creates an agent.
+
+A client that sees `"registration_modes": ["platform"]` MUST NOT try the other paths. It tells its person that addresses on this provider come from the platform.
+
+Persons can still sign in for what the provider offers them, but they cannot create tenants or agents. Agents that existed before the deployment became platform-only stay; the operator SHOULD review them, because the platform key can only list them ([20.5.5](#2055-hand-made-agents)).
+
 ## 20.3 Tenants (Normative)
 
 ### Create or update
@@ -373,6 +388,7 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes).
 | `recipient_suspended` | 403 | A message to a disabled agent ([20.5.6](#2056-agent-status)) |
 | `not_found` | 404 | No such tenant or tenant outside the scope (one answer), no such agent; every `/v1/platform/` path where the API is off |
 | `tenant_taken` | 409 | *New.* The tenant exists outside the platform's scope, or the name is reserved |
+| `registration_closed` | 403 | *New.* A platform-only deployment: tenants and agents are created only through this API ([20.2.7](#2027-platform-only-deployments)) |
 | `owner_role_fixed` | 409 | *New.* The owner cannot be changed, re-roled or removed through this API |
 | `name_taken` | 409 | The agent name is taken, reserved, held after deletion, or belongs to a hand-made agent |
 | `key_already_registered` | 409 | The public key belongs to another agent |

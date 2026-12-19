@@ -133,6 +133,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Severity | Item | Reference |
 |----------|------|-----------|
 | Critical | The API is on only where the provider and the platform share one identity system; elsewhere every `/v1/platform/` path answers `404` and the capability is not listed | [20 - Platform API](20-platform-api.md#2021-where-the-api-may-be-on) |
+| Critical | A platform-only deployment refuses every other way to create a tenant or an agent with `403 registration_closed` before any tenant, name or key check, does not offer 17 or 18, and lists `"registration_modes": ["platform"]` | [20 - Platform API](20-platform-api.md#2027-platform-only-deployments) |
 | Critical | Platform keys match `amp_(live\|test)_plat_`, have at least 256 random bits, are stored only as a hash, looked up by hash, never logged, never issued by an endpoint a tenant person or agent can call | [20 - Platform API](20-platform-api.md#2022-format-and-storage) |
 | Critical | A platform key is accepted only under `/v1/platform/`; every other credential is refused there with `401` | [20 - Platform API](20-platform-api.md#2023-use) |
 | Critical | A platform key cannot read, send or acknowledge mail, get an API key for an existing agent, or change an agent's webhook after creation | [20 - Platform API](20-platform-api.md#2025-what-a-platform-key-cannot-do) |
