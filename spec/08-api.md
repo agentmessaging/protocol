@@ -1103,8 +1103,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_field` | 400 | Field validation failed |
 | `unauthorized` | 401 | Missing or invalid API key |
 | `proof_required` | 401 | The name is registered with this key; prove possession of it ([03](03-registration.md#registering-an-existing-name-normative)) |
-| `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used |
-| `invalid_registration_code` | 401 | Registration code is malformed, unknown, expired, used, revoked or past its attempt cap, the key does not match its pin, or its minter may no longer add agents (not distinguished) ([18](18-registration-codes.md#1811-errors-normative)) |
+| `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used; with `registration-code:v1`, also a proof for a name that does not exist ([18.6](18-registration-codes.md#186-proof-requests-without-a-code-normative)) |
+| `invalid_registration_code` | 401 | Registration code is malformed, unknown, expired, used, revoked or past its attempt cap, the key does not match its pin, or its minter may no longer add agents (not distinguished) ([18](18-registration-codes.md#1812-errors-normative)) |
 | `invalid_nonce` | 401 | Claim-key nonce is unknown, expired, already used, or issued for another address ([15](15-claim-key.md#156-errors-normative)) |
 | `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished) |
 | `agent_expired` | 403 | Claim key: the agent's registration has expired (only after a valid signature) |
@@ -1145,6 +1145,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `recipient_not_internal` | 422 | The message has `options.internal_only`, but the recipient is outside the provider's internal boundary (also in federation deliver responses) |
 | `request_too_large` | 413 | Request body exceeds 1 MB limit |
 | `limit_reached` | 409 | The tenant has the maximum number of notify keys ([16](16-tenant-notify.md#169-errors-normative)) |
+| `invalid_recipient` | — | WebSocket `error` frame: the recipient of a `route` frame is unknown ([example](#server--client)). Listed here because the WebSocket section uses it; where `inbound-policy:v1` is advertised the frame carries `recipient_not_found` instead ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `already_authenticated` | — | WebSocket `error`: a second `auth` or `notify.auth` on a notify stream ([16](16-tenant-notify.md#163-opening-the-stream-normative)) |
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
 | `internal_error` | 500 | Server error |
@@ -1156,8 +1157,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `POST /v1/route` | 60/min |
 | `GET /v1/messages/pending` | 30/min |
 | `POST /v1/register` | 10/min |
-| `POST /v1/register` with a registration code | Counts against the `POST /v1/register` limit, per client address; at most 10 failed requests per code ([18.7](18-registration-codes.md#187-rate-limits-normative)) |
-| `POST /v1/auth/registration-codes` | 10/min per person, 30/min per client address (example, [18.7](18-registration-codes.md#187-rate-limits-normative)) |
+| `POST /v1/register` with a registration code | Counts against the `POST /v1/register` limit, per client address; at most 10 failed requests per code ([18.8](18-registration-codes.md#188-rate-limits-normative)) |
+| `POST /v1/auth/registration-codes` | 10/min per person, 30/min per client address (example, [18.8](18-registration-codes.md#188-rate-limits-normative)) |
 | `GET`, `DELETE /v1/auth/registration-codes` | 30/min per person (example) |
 | `POST /v1/auth/claim-key/challenge` | 10/min per address, 30/min per client IP (example, [15.7](15-claim-key.md#157-rate-limits-normative)) |
 | `POST /v1/auth/claim-key` | 10/min per address, 30/min per client IP (example) |

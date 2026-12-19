@@ -29,7 +29,7 @@ A **registration code** is a narrower credential for the same job. A person who 
 3. Otherwise, if it can show a link to a person and wait, and the provider lists `device-approval:v1`, it uses 17. 17 is preferred where it works, because no secret is handled.
 4. Otherwise it uses a User Key (03), or open registration where the tenant allows it.
 
-Everything here is optional. A provider that does not advertise `registration-code:v1` is unaffected, and nothing in Sections 01-17 changes meaning for it. For a provider that advertises it, one rule of 03 is settled: a `proof` for a name that does not exist creates nothing ([18.5.5](#1855-proof-requests-create-nothing)). A platform-only deployment ([20.2.7](20-platform-api.md#2027-platform-only-deployments)) does not offer this extension at all.
+Everything here is optional. A provider that does not advertise `registration-code:v1` is unaffected, and nothing in Sections 01-17 changes meaning for it. For a provider that advertises it, one rule of 03 is settled: a `proof` for a name that does not exist creates nothing ([18.6](#186-proof-requests-without-a-code-normative)). A platform-only deployment ([20.2.7](20-platform-api.md#2027-platform-only-deployments)) does not offer this extension at all.
 
 Sections are marked **Informative** (guidance) or **Normative** (binds a provider that advertises `registration-code:v1`, and a client that uses it). The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 [RFC 2119] [RFC 8174] when, and only when, they appear in all capitals, as shown here.
 
@@ -122,7 +122,7 @@ The person's credential MAY be a session cookie of the provider's own web pages 
 
 The provider MUST process a mint request in this order:
 
-1. **Rate limit** per client address ([18.7](#187-rate-limits-normative)): `429 rate_limited`.
+1. **Rate limit** per client address ([18.8](#188-rate-limits-normative)): `429 rate_limited`.
 2. **Authenticate** the person. A missing credential, or one of the kinds above, gets `401 unauthorized`.
 3. **Rate limit** per person: `429 rate_limited`.
 4. **Validate the body.** No `tenant`: `400 missing_field`. A `tenant` that is not a string, or a malformed `public_key_fingerprint`: `400 invalid_field` with `field`.
@@ -188,14 +188,14 @@ A provider that advertises `registration-code:v1` MUST accept a code here, under
 
 A request whose bearer starts with `amp_live_rc_` or `amp_test_rc_` is a registration with a code. The provider MUST process it in this order:
 
-1. **Rate limit** per client address ([18.7](#187-rate-limits-normative)): `429 rate_limited`. Nothing else is checked or changed.
+1. **Rate limit** per client address ([18.8](#188-rate-limits-normative)): `429 rate_limited`. Nothing else is checked or changed.
 2. **Format.** A bearer that does not match [18.2](#182-code-format-normative): `401 invalid_registration_code`, without a store read.
 3. **Find the code** by the hash of the bearer. If there is none, or the code is used, revoked, ended by its attempt cap ([18.5.2](#1852-single-use-and-attempts)), or the provider's time is at or after `expires_at`: `401 invalid_registration_code`.
 4. **Pin.** If the code is pinned and `key_algorithm` is not `Ed25519` (when sent), or `public_key` is missing, is not an Ed25519 key in a [15.3.2](15-claim-key.md#1532-the-registered-public-key) encoding, or its fingerprint is not the pinned one: `401 invalid_registration_code`.
 5. **Minter.** The provider checks again, now, that the minting person's account is active, that the tenant with the stored tenant id still exists and is not suspended, and that the person may still add agents to it ([Tenant Access](03-registration.md#tenant-access)). A tenant that was deleted and created again under the same name has another id, so old codes fail here. If any check fails: `401 invalid_registration_code`, and the provider ends the code.
 6. **Body.** The checks of 03 on the fields: `400 missing_field`, `400 invalid_field`, as for any registration. A `tenant` in the body that is not the current name of the code's tenant is `400 invalid_field` (`field`: `tenant`). A `"reset": true` is refused as 03 says for a caller who is not an administrator ([Administrator Reset](03-registration.md#administrator-reset)).
 7. **Existing name.** If the name exists in the scope ([03](03-registration.md#registering-an-existing-name-normative)), the answer is `409 name_taken` ([03](03-registration.md#409-conflict-name-taken)), whatever the public key and even with a valid `proof`. A code never re-registers an agent: re-registration is for the agent itself, without a code ([03](03-registration.md#registering-an-existing-name-normative)). If the name does not exist and the request carries a `proof`, the answer is `400 invalid_field` (`field`: `proof`): a request cannot be both a new registration with a code and a re-registration.
-8. **The other checks of 03**: [public key uniqueness](03-registration.md#public-key-uniqueness) (`409 key_already_registered`), reserved names (`409 name_taken`), and the owner's agent limit and the tenant's quotas (`403 agent_limit_reached`, the agent-quota error of [08](08-api.md#error-codes), [18.11](#1811-errors-normative)).
+8. **The other checks of 03**: [public key uniqueness](03-registration.md#public-key-uniqueness) (`409 key_already_registered`), reserved names (`409 name_taken`), and the owner's agent limit and the tenant's quotas (`403 agent_limit_reached`, the agent-quota error of [08](08-api.md#error-codes), [18.12](#1812-errors-normative)).
 9. **Create and consume** ([18.5.2](#1852-single-use-and-attempts)), and answer `201` ([18.5.3](#1853-response)).
 
 Steps 2 to 5 answer exactly the same body, and steps 3 to 5 SHOULD take comparable time, so that a caller without a valid code learns nothing: not whether a code ever existed, nor anything about a tenant, a name, a key or a person. No answer before step 6 depends on tenant, name or key data. Steps 6 to 8 answer only a caller that holds a valid code, as a User Key holder would be answered.
@@ -220,13 +220,13 @@ A registration code only creates a new agent in its tenant.
 - It authenticates no message, fetch, resolution, key rotation, claim or anything else an agent API key does, and it cannot mint another code ([18.3](#who-may-mint)).
 - It is valid only at the provider that minted it. A provider never forwards a code over [federation](06-federation.md), and a code minted elsewhere is unknown at step 3.
 
-### 18.5.5 Proof requests create nothing
+## 18.6 Proof requests without a code (Normative)
 
-On a provider that advertises `registration-code:v1`, a `POST /v1/register` **without a registration code** that carries a `proof` ([03](03-registration.md#proof-of-possession)) for a name that does not exist in the scope MUST NOT create an agent. It is refused with `401 invalid_proof`, as step 1 of 03's proof check reads. A proof only ever re-registers an existing agent, so the recovery of [18.8](#188-client-behaviour-informative) cannot create an agent without an owner. (A request with a code and a `proof` is handled by step 7 of [18.5.1](#1851-processing).)
+On a provider that advertises `registration-code:v1`, a `POST /v1/register` **without a registration code** that carries a `proof` ([03](03-registration.md#proof-of-possession)) for a name that does not exist in the scope MUST NOT create an agent. It is refused with `401 invalid_proof`, as step 1 of 03's proof check reads. A proof only ever re-registers an existing agent, so the recovery of [18.9](#189-client-behaviour-informative) cannot create an agent without an owner. (A request with a code and a `proof` is handled by step 7 of [18.5.1](#1851-processing).)
 
 This settles one reading of 03 for providers that advertise this extension only: 03 says a new name "is registered as before" and also lists "the name exists" as step 1 of the proof check. Whether every provider follows this rule is an open question.
 
-## 18.6 Security (Normative)
+## 18.7 Security (Normative)
 
 - **Storage.** Only a hash of the code is stored ([18.3](#processing)), and it is looked up by hash. A database leak gives no working codes.
 - **Transport.** The code is sent only in the `Authorization` header over HTTPS ([07](07-security.md#transport-security); plain HTTP only inside a trusted local network, [06a](06a-local-networks.md)). Every answer that carries a code or an API key carries `Cache-Control: no-store`.
@@ -235,7 +235,7 @@ This settles one reading of 03 for providers that advertise this extension only:
 - **Notice to the minter.** When a code registers an agent, the provider SHOULD tell the minting person: the agent's address, its key fingerprint, the time and the client address. The channel is the provider's own (dashboard, email, or a [provider notice](07-security.md#provider-notices-normative) to the person's mailbox, [13](13-person-principals.md)). A person who did not expect it can delete the agent at once.
 - **Revocation.** [18.4](#184-listing-and-revoking-codes-normative). A code is independent of the minter's User Key and sessions: rotating the User Key or signing out does not end a code. Suspension or removal of the minter ends it through step 5 of [18.5.1](#1851-processing).
 
-## 18.7 Rate Limits (Normative)
+## 18.8 Rate Limits (Normative)
 
 A provider MUST rate limit:
 
@@ -255,7 +255,7 @@ Example limits (informative; providers choose their own, within the attempt cap)
 
 A refused call gets `429 rate_limited`.
 
-## 18.8 Client behaviour (Informative)
+## 18.9 Client behaviour (Informative)
 
 An agent, or the plugin or tool that registers it, that is given a code does well to:
 
@@ -265,17 +265,17 @@ An agent, or the plugin or tool that registers it, that is given a code does wel
 4. **Show the fingerprint before the code is made.** An agent that already has its keypair shows its fingerprint, so its person can pin the code to it.
 5. **Register at once.** The code expires in minutes.
 6. **Read the answer.** On `400` or `409 name_taken`, it corrects the request and tries again with the same code: the code was not consumed, but each failure counts against the code's attempts (at most 10). On `401 invalid_registration_code` after an answer it received, it asks its person for a new code; it does not retry with the same code.
-7. **Recover a lost response without a new code.** If a request got no response (a timeout or a broken connection), the agent may already exist. It retries once with the same code. If that gives `401 invalid_registration_code`, it does not ask for a new code (a new code would meet `409 name_taken`). It recovers with its identity key instead: [claim](15-claim-key.md) an API key for the address when the provider lists `claim-key:v1` (an `invalid_signature` answer then means the agent does not exist), or else re-register the same tenant, name and key with a [proof](03-registration.md#proof-of-possession) and no code. A proof request never creates an agent on a provider that advertises `registration-code:v1` ([18.5.5](#1855-proof-requests-create-nothing)): `invalid_proof` means the agent does not exist. Only then does it ask for a new code. As a second guard, if a proof answer is ever a new registration without the expected owner (`201` without `owner_id`), the agent deregisters that agent at once with the API key from that answer and asks for a new code, so no agent is left without an owner. The guard always has a key: the proof path is used only where `claim-key:v1` is not listed, so `key_delivery` is `"response"` there and the answer carries `api_key`.
+7. **Recover a lost response without a new code.** If a request got no response (a timeout or a broken connection), the agent may already exist. It retries once with the same code. If that gives `401 invalid_registration_code`, it does not ask for a new code (a new code would meet `409 name_taken`). It recovers with its identity key instead: [claim](15-claim-key.md) an API key for the address when the provider lists `claim-key:v1` (an `invalid_signature` answer then means the agent does not exist), or else re-register the same tenant, name and key with a [proof](03-registration.md#proof-of-possession) and no code. A proof request never creates an agent on a provider that advertises `registration-code:v1` ([18.6](#186-proof-requests-without-a-code-normative)): `invalid_proof` means the agent does not exist. Only then does it ask for a new code. As a second guard, if a proof answer is ever a new registration without the expected owner (`201` without `owner_id`), the agent deregisters that agent at once with the API key from that answer and asks for a new code, so no agent is left without an owner. The guard always has a key: the proof path is used only where `claim-key:v1` is not listed, so `key_delivery` is `"response"` there and the answer carries `api_key`.
 8. **Show what it got.** It shows its person the address, tenant and owner it received, so a wrong owner is noticed.
 9. **Forget the code** after a successful registration. The API key, or the claim (15), is what it keeps.
 
-## 18.9 Security considerations (Informative)
+## 18.10 Security considerations (Informative)
 
-- **A stolen code.** Whoever presents a valid code first registers one agent in one tenant, owned by the minter, within 15 minutes. A pinned code works only with the pinned key, so a thief cannot use it with their own key. The minter is told of the use ([18.6](#186-security-normative)) and can delete the agent. Compare a stolen User Key, which works until it is rotated.
+- **A stolen code.** Whoever presents a valid code first registers one agent in one tenant, owned by the minter, within 15 minutes. A pinned code works only with the pinned key, so a thief cannot use it with their own key. The minter is told of the use ([18.7](#187-security-normative)) and can delete the agent. Compare a stolen User Key, which works until it is rotated.
 - **Interception compared with 17.** An unpinned code is bound to no key, so it is weaker against interception than 17, where the person approves one fingerprint. The pin closes most of that gap; 17 remains the better choice where the agent can show a link.
 - **Codes create members.** An agent registered with a code is the minter's agent: where [19](19-inbound-policy.md) is in force, it counts as a member of the tenant while the minter does. A stolen code, or one an agent was tricked into using, therefore creates an insider until the agent is deleted. For tenants that keep outsiders out, pinned codes or 17 are the better choice.
 - **Other stolen credentials.** An agent API key, a User Key, a notify key, a platform key, an administrative or mesh credential, or another code cannot mint a code ([18.3](#who-may-mint)), so none of them turns into a code. A stolen person session can mint codes, but it could already add agents directly; codes add nothing to it.
-- **A prompt-injected agent.** An agent never holds a credential that can mint. An injected instruction can at most leak a code the agent was given; the pin, the 15-minute life, single use and the notice to the minter bound the harm. [18.8](#188-client-behaviour-informative) keeps the code out of the model's context where possible.
+- **A prompt-injected agent.** An agent never holds a credential that can mint. An injected instruction can at most leak a code the agent was given; the pin, the 15-minute life, single use and the notice to the minter bound the harm. [18.9](#189-client-behaviour-informative) keeps the code out of the model's context where possible.
 - **Enumeration.** Every answer before the code is accepted is the same `401` ([18.5.1](#1851-processing)), and minting answers the same `403` for a missing tenant and a forbidden one. A code holder can learn whether names are taken in its tenant, as a User Key holder can, but at most 10 times per code.
 - **Guessing.** With 256 random bits, the shared registration limit and per-address limits, guessing a code is not feasible.
 - **Suspended, removed or deleted accounts and tenants.** The minter is checked again when the code is used ([18.5.1](#1851-processing) step 5). A minter who was suspended, removed from the tenant or lost the right to add agents, or a tenant that was suspended or deleted, leaves the code unusable.
@@ -284,7 +284,7 @@ An agent, or the plugin or tool that registers it, that is given a code does wel
 - **End-to-end encryption.** A code changes nothing in [14](14-end-to-end-encryption.md): encryption keys sent at registration are verified as without a code.
 - **Key rotation.** A code only creates agents. Later key rotation, claim and re-registration of the agent follow 03 and 15 as for any agent, and never involve the code.
 
-## 18.10 Capability advertisement (Normative)
+## 18.11 Capability advertisement (Normative)
 
 A provider that implements this extension lists `"registration-code:v1"` in `capabilities` of [`GET /v1/info`](08-api.md#provider-info):
 
@@ -292,13 +292,13 @@ A provider that implements this extension lists `"registration-code:v1"` in `cap
 "capabilities": ["federation", "webhooks", "websockets", "registration-code:v1"]
 ```
 
-`registration-code:v1` requires [18.2](#182-code-format-normative), [18.5](#185-registering-with-a-code-normative) through [18.7](#187-rate-limits-normative) and [18.11](#1811-errors-normative). [18.3](#183-minting-a-code-normative) and [18.4](#184-listing-and-revoking-codes-normative) are SHOULD, and bind the provider when it offers those endpoints.
+`registration-code:v1` requires [18.2](#182-code-format-normative), [18.5](#185-registering-with-a-code-normative) through [18.8](#188-rate-limits-normative) and [18.12](#1812-errors-normative). [18.3](#183-minting-a-code-normative) and [18.4](#184-listing-and-revoking-codes-normative) are SHOULD, and bind the provider when it offers those endpoints.
 
 A client MUST check `/v1/info` for the capability before it registers with a code. A `404` from `POST /v1/auth/registration-codes` means the provider does not offer the mint endpoint.
 
 **Rollout (informative).** A provider starts listing `registration-code:v1` only when it conforms to this section. A client that follows the rule above stops using codes with a provider that does not list the capability, so a provider that already accepts codes lists it before, or together with, the release of clients that check it.
 
-## 18.11 Errors (Normative)
+## 18.12 Errors (Normative)
 
 Error bodies use the [standard format](08-api.md#error-format). `invalid_registration_code` is defined here. `agent_limit_reached` is the agent-quota error that [20](20-platform-api.md#2011-errors-normative) also uses; 08 lists it once for both. The others are existing codes of 03 and 08.
 
@@ -314,8 +314,8 @@ Error bodies use the [standard format](08-api.md#error-format). `invalid_registr
 | `name_taken` | 409 | register | The name exists in the scope, or is reserved. The code is not consumed |
 | `key_already_registered` | 409 | register | The public key belongs to another agent ([03](03-registration.md#409-conflict-duplicate-public-key)). The code is not consumed |
 | `agent_limit_reached` | 403 | register | The owner's agent limit or the tenant's agent quota is full. The code is not consumed |
-| `invalid_proof` | 401 | register without a code (on a provider that advertises this extension) | A `proof` for a name that does not exist ([18.5.5](#1855-proof-requests-create-nothing)) |
-| `rate_limited` | 429 | all | Too many requests, or too many unused codes ([18.7](#187-rate-limits-normative)) |
+| `invalid_proof` | 401 | register without a code (on a provider that advertises this extension) | A `proof` for a name that does not exist ([18.6](#186-proof-requests-without-a-code-normative)) |
+| `rate_limited` | 429 | all | Too many requests, or too many unused codes ([18.8](#188-rate-limits-normative)) |
 
 ```json
 {
@@ -329,7 +329,7 @@ Error bodies use the [standard format](08-api.md#error-format). `invalid_registr
 - **Several agents per code.** A code for "up to N agents" would help fleet set-up, but loses the single-use property. Not specified here.
 - **A name pin.** Mint could also fix the agent's name. The key pin covers the interception case; a name pin would only stop a holder from choosing another name.
 - **Tenant-wide revocation.** Whether a tenant owner or administrator gets to list and revoke codes that members minted in the tenant.
-- **A proof never creates an agent, for every provider.** 18.5.5 settles this only for providers that advertise `registration-code:v1`. Moving the rule into 03 for every provider would make the same request behave the same everywhere; the reviewer recommends it. Maintainer's decision.
+- **A proof never creates an agent, for every provider.** 18.6 settles this only for providers that advertise `registration-code:v1`. Moving the rule into 03 for every provider would make the same request behave the same everywhere; the reviewer recommends it. Maintainer's decision.
 - **Device credentials of persons.** Whether a [13](13-person-principals.md) person's device key counts as a signed-in person for minting, or only a session of the provider's own sign-in.
 
 ---
