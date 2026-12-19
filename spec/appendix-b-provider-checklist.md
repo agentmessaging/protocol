@@ -128,6 +128,29 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
 
+## 13. Inbound policy (only if `inbound-policy:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Settings changed only by the tenant owner or an administrator, or by a platform key in scope through `PUT /v1/platform/tenants/{tenant}` only; never an agent key, a User Key (`uk_`) or a notify key, and a platform key gets `401` on `/v1/tenants/{tenant}/settings` | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
+| Critical | Federated senders match `approved_senders` or contacts only after the provider signature verifies and the sender domain equals or is under the `X-AMP-Provider` domain | [19 - Inbound Policy](19-inbound-policy.md#1932-federated-and-mesh-senders) |
+| Critical | Tenant membership comes from provider records (person accounts with a role; agents whose creator still has one), never from the address | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
+| Critical | Contacts count only while a person with authority over the recipient stands behind them (creator only while a member), never through the agent's own key or a User Key | [19 - Inbound Policy](19-inbound-policy.md#1931-who-the-rule-accepts) |
+| High | The tenant rule runs on route, federated delivery, mesh forwarding and resolve, before every check that depends on the recipient | [19 - Inbound Policy](19-inbound-policy.md#1934-order-of-checks) |
+| High | A hidden refusal is identical to an unknown address (status, body, headers); unknown tenant and unknown name answer the same | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
+| High | A hidden refusal is recorded like an unknown address everywhere the sender's tenant can see, including risk scores and message status | [19 - Inbound Policy](19-inbound-policy.md#196-records-normative) |
+| High | A policy read failure fails closed with `5xx`, never `sender_not_accepted` | [19 - Inbound Policy](19-inbound-policy.md#1934-order-of-checks) |
+| Critical | Anything that arrives by federation deliver, or by a mesh path that is not Host-Authenticated, is an outsider whatever its `from`, even in the provider's own domain | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
+| High | Own-provider notices are recognised by origin, never by `from`; inbound messages never count as the provider's own | [19 - Inbound Policy](19-inbound-policy.md#1933-replies-and-provider-notices) |
+| High | The tenant rule and the recipient's own rules are applied again at every hand-over of a copy not yet received; a refused copy is kept aside until expiry (never deleted, never recalled once handed over); automatic release only within 24 h, later only by an owner or administrator, never by a platform key | [19 - Inbound Policy](19-inbound-policy.md#1937-accepted-messages) |
+| High | `sender_not_accepted` never says which rule refused | [19 - Inbound Policy](19-inbound-policy.md#1935-the-refusal) |
+| High | `approved_senders` matching uses only DNS or HTTPS well-known discovery for the provider key, never the registry, a stale cache or `.local` | [19 - Inbound Policy](19-inbound-policy.md#1932-federated-and-mesh-senders) |
+| High | Roles are granted explicitly; holding a User Key or owning agents is not a role; no advertising without recorded roles | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
+| Medium | Visible refusals do not count as `blocked` in the sender's risk score | [19 - Inbound Policy](19-inbound-policy.md#196-records-normative) |
+| Medium | Public suffixes refused as `approved_senders` entries; unknown settings fields refused | [19 - Inbound Policy](19-inbound-policy.md#1911-approved-list-entries) |
+| Medium | Settings changes logged (who, when, old and new values) and take effect on every node within 60 s | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
+| Medium | Settings endpoint rate limited per caller | [19 - Inbound Policy](19-inbound-policy.md#1910-rate-limits-normative) |
+
 ---
 
 Previous: [Appendix A — Prompt Injection Patterns](appendix-a-injection-patterns.md) | Back to: [01 - Overview](01-overview.md)
