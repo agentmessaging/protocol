@@ -93,7 +93,7 @@ For a detection hold the status answer MUST NOT reveal any detection detail ([07
 
 **Refusals after acceptance.** A message accepted as `queued` (or `quarantined`) can be refused later: by a mesh host when it comes online ([06a](06a-local-networks.md#fallback-behavior)), by a remote provider on a retried federated delivery, or by the recipient's tenant policy ([19](19-inbound-policy.md#193-enforcement-normative)). Then:
 
-- `sender_not_accepted` ([19](19-inbound-policy.md#1931-the-refusal)) MUST be reported as `failed` with `error: sender_not_accepted`.
+- `sender_not_accepted` ([19](19-inbound-policy.md#1935-the-refusal)) MUST be reported as `failed` with `error: sender_not_accepted`.
 - A refusal with the answer for an unknown recipient MUST be reported as `failed` with `error: recipient_not_found`, identically for a nonexistent recipient and a hidden one ([19.4](19-inbound-policy.md#194-hidden-addresses-normative)).
 - Any other refusal is `failed` with its code, under the rule for `error` below.
 
