@@ -124,7 +124,7 @@ A platform key MUST NOT be able to:
 
 ### 20.2.7 Platform-only deployments
 
-An operator MAY make a deployment ([Terms](#terms)) **platform-only**: on it, tenants and agents are created only through this API, so the platform alone decides who gets an address. A family or a company served by one platform is the typical case. A provider that serves several domains MAY make some of them platform-only and not others, each with its own `/v1/info` ([Terms](#terms)). Every node and every [06a](06a-local-networks.md) host that registers agents in a platform-only domain MUST enforce this section, and every `/v1/info` that serves a platform-only domain MUST list only `platform` in `registration_modes`.
+An operator MAY make a deployment ([Terms](#terms)) **platform-only**: on it, tenants and agents are created only through this API, so the platform alone decides who gets an address. A family or a company served by one platform is the typical case. A provider that serves several domains MAY make some of them platform-only and not others, each with its own `/v1/info` ([Terms](#terms)). Every node and every [06a](06a-local-networks.md) host that registers agents in a platform-only domain MUST enforce this section, and every `/v1/info` that serves a platform-only domain MUST list only `platform` in `registration_modes`. A mesh host that serves a platform-only domain is bound by this section even if it does not itself list `platform-api:v1`.
 
 On a platform-only deployment the provider MUST:
 
@@ -141,7 +141,7 @@ On a platform-only deployment the provider MUST:
    Order: a credential that is never valid on `/v1/register` (a platform key, a notify key) is refused first with `401 unauthorized`, as in [20.2.3](#2023-use); that answer does not depend on the name. Every request that passes that check and is not one of the two cases above gets `403 registration_closed`.
 2. **Offer no other creation path.** Not advertise `registration-code:v1` ([18](18-registration-codes.md)) or `device-approval:v1` ([17](17-device-approval.md)), and answer `404 not_found` on their endpoints. Answer `403 registration_closed` on every provider-defined path that would create a tenant or an agent (a sign-up page, a dashboard).
 3. **Issue no User Keys or invite codes.** Answer `404 not_found` on the [User Key endpoint](03-registration.md#user-key-endpoint) and on any endpoint that issues invite codes ([03 Tenant Access](03-registration.md#tenant-access)).
-4. **Persons.** Not advertise `principals:person` ([13](13-person-principals.md)), unless it creates a person principal only when the platform asks for it, only for the tenant owner or a member the platform added ([20.4](#204-members-normative)), and only with the name the platform gives. How the platform asks is provider-defined in this version.
+4. **Persons.** Not advertise `principals:person` ([13](13-person-principals.md)), unless it creates a person principal only when the platform asks for it, only for the tenant owner or a member the platform added ([20.4](#204-members-normative)), and only with the name the platform gives, never with a device key from the platform ([20.2.5](#2025-what-a-platform-key-cannot-do)). How the platform asks is provider-defined in this version.
 5. **Advertise it.** List `"registration_modes": ["platform"]` in `/v1/info` ([08](08-api.md#provider-info)) and no other mode.
 6. **Keep self-management.** An existing agent keeps every way to manage itself with its own credentials: re-registration (item 1), [API key rotation](03-registration.md#key-rotation), [keypair rotation](03-registration.md#public-key-rotation), [claim key](15-claim-key.md) for an existing agent, [`/v1/agents/me`](08-api.md#agent-management) and [deregistration](03-registration.md#deregistration). None of them creates an agent.
 
@@ -278,7 +278,7 @@ The provider SHOULD notify the tenant owner, and SHOULD notify the operator, whe
 | `GET /v1/platform/tenants/{tenant}/agents` | `200 {tenant, agents: [...], cursor, has_more}`, paginated as in [08](08-api.md#pagination). Lists every agent of the tenant, platform agents and hand-made agents |
 | `GET /v1/platform/tenants/{tenant}/agents/{name}` | `200` the agent object, or `404 not_found` |
 
-The **agent object**: `address`, `agent_id`, `alias`, `fingerprint`, `owner_id`, `for_user_id`, `platform_managed` (`true` for this platform's agents), `status` ([20.5.6](#2056-agent-status)), `disabled_by` (a list of at most three values; empty when no pause is in force; shown also while the agent is suspended), `created_at`. For platform agents only, also `delivery.webhook_url` and `delivery.prefer_websocket`. It MUST NOT contain an API key, a webhook secret, or a hash of either.
+The **agent object**: `address`, `agent_id`, `alias`, `fingerprint`, `owner_id`, `for_user_id`, `platform_managed` (`true` for this platform's agents), `status` ([20.5.6](#2056-agent-status)), `disabled_by` (a list of distinct values, at most three; empty when no pause is in force; shown also while the agent is suspended), `created_at`. For platform agents only, also `delivery.webhook_url` and `delivery.prefer_websocket`. It MUST NOT contain an API key, a webhook secret, or a hash of either.
 
 ### 20.5.3 Change
 
@@ -314,7 +314,7 @@ A platform key MAY list and read hand-made agents of a tenant in its scope ([20.
 | `status` | Set by | Meaning |
 |----------|--------|---------|
 | `active` | | Normal |
-| `disabled` | `PATCH {"disabled": true}`, the tenant owner, or the assignee | Paused by the tenant's side. The agent object carries `disabled_by`: the set of pauses in force, each `"platform"`, `"owner"` or `"assignee"` (the current assignee) |
+| `disabled` | `PATCH {"disabled": true}`, the tenant owner, or the assignee | Paused by the tenant's side. The agent object carries `disabled_by`: the list of distinct pauses in force, each `"platform"`, `"owner"` or `"assignee"` (the current assignee) |
 | `suspended` | The provider or a tenant administrator ([07](07-security.md#agent-suspension)) | A platform key cannot lift it. Reported as `suspended` also when the agent is disabled as well |
 
 **Pauses stack.** Each of the platform, the tenant owner and the assignee can set its own pause. The agent is disabled while any pause remains. A pause is cleared only by whoever set it, or by the tenant owner, who can clear every pause:
@@ -362,7 +362,7 @@ For a product whose users never sign in to the provider:
 
 | Stolen | What the holder can do | What it cannot do |
 |--------|-------------------------|-------------------|
-| Platform key | Create tenants with new names; add members (a person it controls in the identity system included) to tenants in scope; **open the tenant**: set `inbound: "anyone"`, `discoverable: true` or approve any sender (19), for every agent of the tenant, hand-made ones included; create **insider agents** that pass a closed inbound policy as agents of the tenant and learn members' activity from the status of messages they send to members ([21](21-message-status.md)); pause, re-assign and delete platform agents (deleting loses their queued mail) | Read or send mail as an existing agent; get any existing agent's API key; move any agent's webhook; add or promote an administrator; remove persons it did not add; clear the owner's pause; touch hand-made agents or tenants outside the scope; reuse a deleted address within its 30-day hold |
+| Platform key | Create tenants with new names; add members (a person it controls in the identity system included) to tenants in scope; **open the tenant**: set `inbound: "anyone"`, `discoverable: true` or approve any sender (19), for every agent of the tenant, hand-made ones included; create **insider agents** that pass a closed inbound policy as agents of the tenant and learn members' activity from the status of messages they send to members ([21](21-message-status.md)); pause, re-assign and delete platform agents (deleting loses their queued mail) | Read or send mail as an existing agent; get any existing agent's API key; move any agent's webhook; add or promote an administrator; remove persons it did not add; clear the owner's pause; touch hand-made agents or tenants outside the scope; reuse a deleted address or tenant name within its 30-day hold (after the hold it can re-create the name, and entries and contacts in other tenants that name its addresses then match the new agents, [20.3](#203-tenants-normative)) |
 | One agent's API key | Everything that agent can do (03, 08), including its own webhook | Anything under `/v1/platform/`; any other agent |
 | One webhook secret | Forge pushes to the platform's webhook for that agent | Pass the platform's check of the AMP message signature |
 | Notify key, User Key, registration code, admin or mesh credential | What its own section allows | Anything under `/v1/platform/` |
