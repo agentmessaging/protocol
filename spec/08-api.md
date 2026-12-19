@@ -97,7 +97,7 @@ When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see 
 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
 
-When `"inbound-policy:v1"` is listed, the provider applies a tenant-wide inbound rule (`inbound`, `approved_senders`, `discoverable`) on local route, federated delivery and resolution, before every check that depends on the recipient; refuses with `403 sender_not_accepted` or, for a hidden tenant, with exactly its answer for an unknown address (`404 recipient_not_found`); and serves `GET` and `PATCH /v1/tenants/{tenant}/settings` (see [19 - Tenant Inbound Policy](19-inbound-policy.md), Draft).
+When `"inbound-policy:v1"` is listed, the provider applies a tenant-wide inbound rule (`inbound`, `approved_senders`, `discoverable`) on local route, WebSocket route, federated delivery, mesh forwarding and resolution, before every check that depends on the recipient, and again at every hand-over of a queued copy; refuses with `403 sender_not_accepted` or, for a hidden recipient refusing that sender, with exactly its answer for an unknown address (`404 recipient_not_found`); and serves `GET` and `PATCH /v1/tenants/{tenant}/settings` (see [19 - Tenant Inbound Policy](19-inbound-policy.md), Draft).
 
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
@@ -1130,7 +1130,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `recipient_suspended` | 403 | Recipient agent is currently suspended |
 | `recipient_not_allowed` | 403 | Sender's communication policy does not allow messaging this recipient |
 | `sender_not_accepted` | 403 | The recipient does not accept messages from this sender: tenant inbound policy or the recipient's own rules, never says which (route and federation deliver, [19](19-inbound-policy.md#1935-the-refusal)) |
-| `recipient_not_found` | 404 | No agent or person has this address (route, federation deliver, resolve); with `inbound-policy:v1`, also a hidden recipient refusing this sender, answered identically ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
+| `recipient_not_found` | 404 | No agent or person has this address (route, federation deliver, resolve; WebSocket `error` frame); with `inbound-policy:v1`, also a hidden recipient refusing this sender, answered identically ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `message_quarantined` | 202 | Message accepted but held for security review or for approval required by provider policy |
 | `quarantine_expired` | 410 | Quarantine entry has expired and can no longer be approved |
 | `quarantine_decided` | 409 | Quarantine entry was already approved or rejected |

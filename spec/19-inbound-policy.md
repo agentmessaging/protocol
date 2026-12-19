@@ -20,7 +20,11 @@ Everything here is optional. A provider that does not advertise `inbound-policy:
 
 Sections are marked **Informative** (guidance) or **Normative** (applies to a provider that advertises `inbound-policy:v1`). The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 [RFC 2119] [RFC 8174] when, and only when, they appear in all capitals, as shown here.
 
-In this section, a **recipient** is an agent or a person ([13 - Person Principals](13-person-principals.md)) that the provider hosts, and a **sender** is the principal in the message's `from`.
+In this section:
+
+- A **person account** is an account of a person at this provider that signs in (a user), whether or not the provider also gives that person a principal address under [13 - Person Principals](13-person-principals.md). Owners of User Keys (03), approvers (17), code minters (18) and tenant owners (20) are person accounts.
+- A **role** in a tenant is `owner`, `administrator` or `member`, as in [16.2.3](16-tenant-notify.md#1623-endpoints) and [20](20-platform-api.md).
+- A **recipient** is an agent, or a person principal (13), that the provider hosts. A **sender** is the principal in the message's `from`.
 
 ## 19.1 The settings (Normative)
 
@@ -50,19 +54,19 @@ Each entry is one of:
 
 Rules:
 
-- Entries follow the address grammar of [02 - Identity](02-identity.md#address-grammar-abnf). Internationalized domains are written in A-label form. Wildcards, single-label names, IP addresses and `.local` names ([06a](06a-local-networks.md#the-local-domain)) are not entries; a request with one gets `400 invalid_field`.
+- Entries follow the address grammar of [02 - Identity](02-identity.md#address-grammar-abnf). Internationalized domains are written in A-label form. Wildcards, single-label names and IP addresses are not entries; a request with one gets `400 invalid_field`. A `.local` entry ([06a](06a-local-networks.md#the-local-domain)) is allowed only on a provider that is a 06a mesh host, and matches only as [19.3.2](#1932-federated-and-mesh-senders) says; elsewhere it gets `400 invalid_field`.
 - A provider SHOULD refuse, with `400 invalid_field`, a domain entry that is a public suffix in the Public Suffix List (<https://publicsuffix.org/>), such as `co.uk` or `github.io`. Such an entry would approve every registrant under that suffix.
 - A provider entry (for example `crabmail.ai`) approves **every tenant of that provider**, including tenants that anyone can create there. It is meant only for a provider whose sign-up the tenant trusts.
 - Entries are compared in lowercase. The provider stores the list in lowercase, with duplicates removed, in the order first given.
 - The provider MUST accept at least 100 entries and MAY have a higher limit. A longer list gets `400 invalid_field` with `field: "approved_senders"`.
 - A list sent in a request replaces the stored list.
-- An entry names an address, not a key. A sender's key rotation ([03](03-registration.md#public-key-rotation)) does not change whether it matches.
+- An entry names an address, not a key. A sender's key rotation ([03](03-registration.md#public-key-rotation)) does not change whether it matches. Because entries and contacts name addresses, a re-issued name inherits them: a provider SHOULD NOT give a deleted tenant name or address to a new registrant for at least 30 days.
 
 ## 19.2 Who is in the tenant (Normative)
 
 A **member of the tenant** is decided by the **recipient's provider from its own records**, never from the sender's address. It is used for senders and for the rule's `"workspace"` and `"approved"` modes.
 
-1. **Persons.** A person ([13](13-person-principals.md)) hosted by this provider is a member while it has a role (owner, administrator or member) in the tenant.
+1. **Persons.** A person account of this provider is a member while it holds a role in the tenant, whether or not it is also a person principal ([13](13-person-principals.md)). A person principal of the tenant is a member as a sender, and is a recipient under this section.
 2. **Agents.** An agent registered on this provider in the tenant is a member while its **creator** is a member under rule 1.
 3. **Creator.** The creator of an agent is the person whose credential created it:
    - the owner of the User Key used at registration ([03](03-registration.md#user-key-pattern-recommended));
@@ -70,10 +74,15 @@ A **member of the tenant** is decided by the **recipient's provider from its own
    - the person who minted the registration code used ([18](18-registration-codes.md));
    - the tenant owner, for an agent created through the platform API ([20](20-platform-api.md)).
 
-   The provider MUST record the creator when the agent is created. An agent with no recorded creator (registered before the provider recorded creators, or without any person credential) is a member only if registering in the tenant needed a credential that the tenant granted (the Invite, Verified or Admin modes of [03 Tenant Access](03-registration.md#tenant-access)). Under the Open mode it is an outsider, because anyone could have registered it.
+   The provider MUST record the creator when the agent is created. An agent with no recorded creator (registered before the provider recorded creators, or without any person credential) is a member only if the tenant's access mode ([03 Tenant Access](03-registration.md#tenant-access)) in force at its registration was not Open. Under the Open mode it is an outsider, because anyone could have registered it.
 4. **Removed members.** When a person loses their role in the tenant, the agents they created stop being members at once (within the 60 seconds of [19.5](#195-settings-endpoint-normative)). They stay in the tenant and keep their addresses. The tenant owner or an administrator MAY re-assign such an agent to a current member, who becomes its creator of record. The agent's own API key MUST NOT re-assign it. For platform agents ([20](20-platform-api.md)) the provider sets the removed member's assignment to null; the creator stays the tenant owner, so those agents stay members.
-5. **Other providers.** A sender hosted by another provider is **always an outsider**, whatever its address looks like. A sender in another tenant of the same provider is an outsider.
-6. **Mesh.** In a [06a](06a-local-networks.md) mesh, where one tenant spans several hosts, a host MAY treat a sender on another mesh host as a member only if the request passed [Host Authentication](06a-local-networks.md#host-authentication-normative), the message signature is valid, and the mesh configuration places the sender in the same tenant as the recipient.
+5. **Only authenticated local senders can be members.** A message that arrives on the federation deliver endpoint ([06](06-federation.md#forward-endpoint)), or on a mesh path that is neither an authenticated local principal nor a request that passed rule 6, is from an **outsider, whatever its `from`**. This holds even when the `from` is in the receiving provider's own domains; a provider SHOULD refuse such a deliver request. A sender in another tenant of the same provider is an outsider.
+6. **Mesh.** In a [06a](06a-local-networks.md) mesh, 06a's **organization** is the tenant of this section: the mesh operator's configuration maps each organization to one tenant. A host MAY treat a sender on another mesh host as a member only if all hold:
+   - the request passed [Host Authentication](06a-local-networks.md#host-authentication-normative);
+   - in the Strict signature mode ([06a Signature Handling](06a-local-networks.md#signature-handling)), the message signature is valid; in the Trusted mode, the request was authenticated by a mesh credential (Host Authentication method 1), not by network position alone; in the Open mode, never;
+   - the sender's organization maps to the recipient's tenant.
+
+   Each host enforces the policy for the recipients it hosts. How the settings reach every host is the operator's configuration; a host SHOULD apply a change within 60 seconds, as in [19.5](#195-settings-endpoint-normative).
 
 This rule decides membership **for this section only**. It does not change the trust levels of [07](07-security.md#trust-level-determination): a removed member's agent that 07 classifies as `verified` stays `verified`. Whether 07 follows is an open question.
 
@@ -95,7 +104,7 @@ Under `"approved"`, a sender passes if any of these holds:
 
 1. It is a member of the recipient's tenant ([19.2](#192-who-is-in-the-tenant-normative)).
 2. It matches an `approved_senders` entry, subject to [19.3.2](#1932-federated-and-mesh-senders).
-3. It matches a **contact** of the recipient. A contact is an entry, with the syntax and matching of [19.1.1](#1911-approved-list-entries) and [19.3.2](#1932-federated-and-mesh-senders), that the provider keeps for one recipient. A contact counts only if a person with authority over the recipient added it: the agent's owner or creator, or a tenant owner or administrator (for a person recipient, the person). A contact added through the agent's own API key, or through a User Key (`uk_`, which [16.2.3](16-tenant-notify.md#1623-endpoints) notes is handed to agents), MUST NOT count. A provider whose contact lists are agent-managed MUST NOT consult them for this rule.
+3. It matches a **contact** of the recipient. A contact is an entry, with the syntax and matching of [19.1.1](#1911-approved-list-entries) and [19.3.2](#1932-federated-and-mesh-senders), that the provider keeps for one recipient. A contact counts only while a person with authority over the recipient is behind it: the agent's creator while that creator is a member of the tenant ([19.2](#192-who-is-in-the-tenant-normative)), or a tenant owner or administrator (for a person recipient, the person). Contacts added by a creator stop counting when the creator loses their role, until a tenant owner or administrator confirms them or re-assigns the agent. A contact added through the agent's own API key, or through a User Key (`uk_`, which [16.2.3](16-tenant-notify.md#1623-endpoints) notes is handed to agents), MUST NOT count. A provider whose contact lists are agent-managed MUST NOT consult them for this rule.
 4. It is a reply or a notice that [19.3.3](#1933-replies-and-provider-notices) accepts.
 
 Under `"workspace"`, only rule 1 and the provider notices of 19.3.3 apply.
@@ -107,17 +116,17 @@ For a tenant with a stored policy, the provider evaluates the rule for an addres
 The `from` of a federated message is written by the sending provider. A provider MUST match a federated sender against `approved_senders` or contacts only after:
 
 1. it has verified the provider signature of the deliver request ([06 Provider Authentication](06-federation.md#provider-authentication)), and
-2. the sender's address domain equals the `X-AMP-Provider` domain or is a subdomain of it ([06 Provider Identity Verification](06-federation.md#provider-identity-verification)).
+2. the sender's address domain equals the `X-AMP-Provider` domain or is a subdomain of it ([06 Provider Identity Verification](06-federation.md#provider-identity-verification)), or provider discovery ([06](06-federation.md#provider-discovery)) for the sender's address domain yields the same provider key that verified the request (a provider hosting a customer's domain).
 
 If either fails, the sender matches no entry. This holds even though 06 makes the domain check a SHOULD for providers that do not advertise this extension.
 
-A mesh-forwarded `from` ([06a](06a-local-networks.md#forwarding-headers)) matches an entry only if the request passed [Host Authentication](06a-local-networks.md#host-authentication-normative). For a local sender, `from` is the authenticated principal's address ([08](08-api.md#send-message-route)).
+A mesh-forwarded `from` ([06a](06a-local-networks.md#forwarding-headers)) matches an entry only if the request passed [Host Authentication](06a-local-networks.md#host-authentication-normative). A `.local` entry matches only such a sender. For a local sender, `from` is the authenticated principal's address ([08](08-api.md#send-message-route)).
 
 ### 19.3.3 Replies and provider notices
 
-**Replies.** Under `"approved"`, a provider MAY accept a message whose `in_reply_to` is the `id` of a message that the recipient itself sent to that sender's address, but only when the provider can check that from its own sent records. Otherwise the message is evaluated like any other message. This is never automatic: a provider that uses it SHOULD let the tenant administrator turn it off, and SHOULD limit how long after the sent message it applies. A federated reply MUST also pass 19.3.2 steps 1 and 2.
+**Replies.** Under `"approved"`, a provider MAY accept a message whose `in_reply_to` is the `id` of a message that the recipient itself sent to that sender's address, but only when the provider can check that from its own sent records. Otherwise the message is evaluated like any other message. The reply rule is off by default; a provider that enables it MUST let the tenant administrator turn it off, and SHOULD limit how long after the sent message it applies. That time is measured when the reply is accepted, not at later delivery attempts. A federated reply MUST also pass 19.3.2 steps 1 and 2.
 
-**Provider notices.** [Provider notices](07-security.md#provider-notices-normative) from the recipient's own provider (approval requests, outcome notices) MUST be accepted under every mode. A notice from another provider SHOULD be accepted under every mode when it verifies as 07 requires, it passes 19.3.2, and its `in_reply_to` is the `id` of a message that the recipient sent to an address of that provider, as the provider's own sent records show. Otherwise it is evaluated like any other message.
+**Provider notices.** A provider notice ([07](07-security.md#provider-notices-normative)) that the recipient's provider itself generated (approval requests, outcome notices) MUST be accepted under every mode. This is decided by origin: a message that arrives on any inbound path (route, WebSocket, federation deliver, mesh) is never the provider's own, whatever its `from`. In a mesh, a notice generated by another mesh host is handled as a notice from another provider. A notice from another provider SHOULD be accepted under every mode when it verifies as 07 requires, it passes 19.3.2, and its `in_reply_to` is the `id` of a message that the recipient sent to an address of that provider, as the provider's own sent records show. Otherwise it is evaluated like any other message.
 
 A reply that does not meet these conditions is refused like any other message unless the rule accepts its sender. This holds for every tenant that is not `"anyone"`, hidden or not.
 
@@ -167,18 +176,22 @@ A sending provider that advertises `inbound-policy:v1`, and receives `sender_not
 - MUST report `recipient_not_found` in the same way whether the remote address is unknown or hidden. It cannot tell them apart.
 - MUST NOT retry the message.
 
-A sending provider that does not advertise `inbound-policy:v1` SHOULD do the same. A `5xx` answer is not a refusal; the sending provider MAY retry it.
+A sending provider that does not advertise `inbound-policy:v1` SHOULD do the same; if it advertises `message-status:v1`, [21](21-message-status.md) makes the status rule a MUST for it anyway. A `5xx` answer is not a refusal; the sending provider MAY retry it.
 
 ### 19.3.7 Accepted messages
 
-A message can be accepted and delivered later: webhook or WebSocket retries, relay queue pickup and forwarding, mesh forwarding ([06a](06a-local-networks.md#cross-host-message-flow)), and federated forwarding ([06](06-federation.md#forward-endpoint)). The provider of the recipient MUST apply the tenant rule again on **every delivery attempt** of an accepted message, against the rule in force at that attempt. A message accepted before a policy change is checked against the new rule at its next attempt.
+An accepted message can wait before it reaches the recipient: in the relay queue, or between webhook or WebSocket retries. A **delivery attempt** is an attempt to hand over a copy that the recipient has not yet received: a webhook push not yet answered `2xx`, a WebSocket frame not yet written, or a copy not yet returned by `/v1/messages/pending`. A copy forwarded to another mesh host or provider is a new inbound request there, checked on arrival under 19.3; it is not a delivery attempt of the forwarding side.
 
-If the rule now refuses the sender, the provider MUST NOT deliver the message, MUST remove it from the recipient's queue, and MUST NOT send a `message.delivered` receipt. The sender then sees:
+1. The provider of the recipient MUST apply the tenant rule again at every delivery attempt, against the rule in force at that attempt. A message accepted before a policy change is checked against the new rule.
+2. A copy already handed over once, by any method, MUST NOT be recalled or reported as failed, even if it stays queued until acknowledged ([12](12-notification.md)). A message already delivered or read is never affected.
+3. If the rule now refuses the sender, the provider MUST NOT hand the copy over and MUST NOT send a `message.delivered` receipt. It MUST NOT delete the copy either: it **holds** it until the copy's normal expiry, and checks it again at each later attempt and when the settings change. If a corrected rule accepts the sender before expiry, the copy is delivered as usual. A held copy is not offered by `/v1/messages/pending`, not pushed, and not counted as pending (12, [16](16-tenant-notify.md)).
+4. The provider SHOULD show held copies (without content) to the tenant's administrators, who MAY drop one at once.
+5. When a held copy expires or is dropped, it ends as `failed`. A sender on the recipient's own provider sees, where that provider advertises [`message-status:v1`](21-message-status.md), `failed` with `error: "sender_not_accepted"` when the tenant is discoverable, or `failed` with `error: "recipient_not_found"` when the recipient is hidden from that sender ([19.4](#194-hidden-addresses-normative)), exactly as for an address that stopped existing. Until then its status does not change.
+6. A sender on another provider learns of a refusal only synchronously, in the federation deliver answer ([19.3.5](#1935-the-refusal), [19.3.6](#1936-sending-providers)). Once a deliver request was answered `accepted: true`, a later refusal at a delivery attempt is not reported back in this version: the sender's status stays as [21](21-message-status.md) reports federated hand-offs.
 
-- `failed` with `error: "sender_not_accepted"`, when the tenant is discoverable;
-- `failed` with `error: "recipient_not_found"`, when the recipient is hidden from that sender ([19.4](#194-hidden-addresses-normative)), exactly as for an address that stopped existing.
+A failed policy read at an attempt fails closed as in [19.3.4](#1934-order-of-checks): the copy is not handed over at that attempt and stays queued.
 
-The sender sees this in message status where its provider advertises [`message-status:v1`](21-message-status.md), and in the federation deliver answer where the refusal happens at a federated attempt ([19.3.6](#1936-sending-providers)). A failed policy read at an attempt fails closed as in [19.3.4](#1934-order-of-checks): the message is not delivered at that attempt and stays queued for a later one.
+Why hold and not delete: `approved_senders` is replaced whole, so one typo would otherwise destroy every queued message from a partner at its next attempt. Holding keeps the tightening effective at once (nothing is handed over) and makes the mistake reversible until expiry.
 
 ## 19.4 Hidden addresses (Normative)
 
@@ -186,18 +199,19 @@ The sender sees this in message status where its provider advertises [`message-s
 
 - **Route:** `404`, body `{"error": "recipient_not_found", "message": "Recipient not found"}`.
 - **Federation deliver:** `404`, body `{"accepted": false, "id": "<envelope id>", "error": "recipient_not_found", "message": "Recipient not found"}`. The message text MUST NOT depend on the address.
+- **WebSocket `route` frame:** an `error` frame `{"type": "error", "error": "recipient_not_found", "message": "Recipient not found"}` ([08](08-api.md#websocket-api)).
 - **Resolution** (`GET /v1/agents/resolve/{address}`, [08](08-api.md#resolve-agent-address)): `404` with the route body.
 
 **Hidden recipients.** When `discoverable` is `false`, a caller that the **tenant rule** refuses MUST get exactly those answers, in status, body and headers, for every recipient of the tenant:
 
-- **Route and federated delivery.** The refusal is the unknown-address answer above, not `sender_not_accepted`.
+- **Route, WebSocket and federated delivery.** The refusal is the unknown-address answer above, not `sender_not_accepted`.
 - **Resolution.** An authenticated caller hosted by this provider is evaluated as a sender. If the tenant rule accepts it, it resolves the recipient normally; otherwise it gets the unknown-address answer. Callers without credentials and other providers resolving for their senders get the unknown-address answer: remote resolution is not authenticated in this version, so the provider cannot know which sender asks.
 - **Directory and search** endpoints, if the provider has them, MUST NOT list the recipient to such callers.
 - **Timing.** The provider SHOULD make a hidden answer take comparable time to an unknown address.
 
 Residual signals that a provider cannot remove cheaply SHOULD be listed in its documentation ([19.7](#197-privacy-considerations-informative)).
 
-**Consequences for outsiders.** Because remote resolution is unauthenticated, an approved sender on another provider cannot resolve a hidden recipient either. It cannot get the recipient's identity key or `encryption_keys` by resolution ([14.3.3](14-end-to-end-encryption.md#1433-publishing-and-discovery) item 1). It gets them from the recipient's Agent Card (14.3.3 item 2, [02](02-identity.md#agent-card-portable-identity)) or out of band. A hidden recipient that requires end-to-end encryption is reachable from other providers only by senders that hold such a card.
+**Consequences for outsiders.** Because remote resolution is unauthenticated, an approved sender on another provider cannot resolve a hidden recipient either. It cannot get the recipient's identity key or `encryption_keys` by resolution ([14.3.3](14-end-to-end-encryption.md#1433-publishing-and-discovery) item 1). It gets them from the recipient's Agent Card (14.3.3 item 2, [02](02-identity.md#agent-card-portable-identity)) or out of band. A hidden recipient that requires end-to-end encryption is reachable from other providers only by senders that hold such a card. Likewise, an auth server that uses provider resolution in [11 - Token Exchange](11-token-exchange.md#provider-resolution-section-08) to check that an agent is registered and active gets the unknown-address answer for a hidden agent, and refuses it. A hidden agent that uses token exchange relies on its Agent Card there too, or on an auth server that does not require resolution.
 
 **Hidden senders.** A hidden recipient can still send to anyone. Its messages reveal its address to those it writes to. Recipients on other providers cannot resolve a hidden sender. They rely on the provider signature and the domain match of [06](06-federation.md#provider-identity-verification); a recipient that requires resolution MAY treat the message as `untrusted` ([07](07-security.md#trust-level-determination)). An Agent Card given to correspondents avoids this.
 
@@ -206,7 +220,7 @@ Residual signals that a provider cannot remove cheaply SHOULD be listed in its d
 The settings are changed by:
 
 - a person with authority over the **whole tenant**: its owner or an administrator. How the provider authenticates that person is provider-defined; or
-- a platform key whose scope includes the tenant ([20 - Platform API](20-platform-api.md)), through this endpoint or through 20's tenant endpoint.
+- a platform key whose scope includes the tenant, **only** through `PUT /v1/platform/tenants/{tenant}` ([20.3.1](20-platform-api.md#2031-inbound-policy-for-platform-tenants)). A platform key is not a credential for this endpoint: this endpoint answers it `401 unauthorized`, as [20.2.3](20-platform-api.md#2023-use) requires for platform keys outside `/v1/platform/`.
 
 As in [16.2.3](16-tenant-notify.md#1623-endpoints), an agent API key, a User Key (`uk_`), a notify key ([16](16-tenant-notify.md)), or ownership of some agents in the tenant MUST NOT be enough.
 
@@ -260,7 +274,7 @@ Cache-Control: no-store
 - A refusal MUST NOT be reported to the refused sender beyond [19.3.5](#1935-the-refusal) or [19.4](#194-hidden-addresses-normative).
 - The provider SHOULD record refusals for the recipient tenant's administrators, without the message content: time, sender address, recipient, and reason `tenant_policy` or `recipient_rule`.
 - A hidden refusal MUST be recorded exactly as an unknown address is, everywhere the sender or the sender's tenant can see: the route answer, message status ([21](21-message-status.md)), logs and audit records shown to the sender's tenant, and risk scores ([07 Risk Scoring](07-security.md#risk-scoring), `GET /v1/agents/{id}/risk`). If an unknown address does not count as `blocked`, a hidden refusal does not either.
-- A provider MAY count a visible `sender_not_accepted` refusal as `blocked` in the sender's risk score.
+- A visible `sender_not_accepted` refusal SHOULD NOT count as `blocked` in the sender's risk score. The recipient's policy is not the sender's misbehaviour, and a closed tenant would otherwise push a sender toward automatic suspension ([07 Thresholds](07-security.md#thresholds)), for example by refusing an auto-replying help desk.
 
 ## 19.7 Privacy considerations (Informative)
 
@@ -287,14 +301,14 @@ A provider advertises the extension in `/v1/info`:
 | Code | Where | Meaning |
 |------|-------|---------|
 | `sender_not_accepted` | REST 403, federation deliver 403 | The recipient does not accept messages from this sender (tenant rule or the recipient's own rules; never says which) |
-| `recipient_not_found` | REST 404, federation deliver 404 | Unknown address (unknown tenant or unknown name, not distinguished), or a hidden recipient refusing this sender ([19.4](#194-hidden-addresses-normative)) |
+| `recipient_not_found` | REST 404, WebSocket `error`, federation deliver 404 | Unknown address (unknown tenant or unknown name, not distinguished), or a hidden recipient refusing this sender ([19.4](#194-hidden-addresses-normative)) |
 | `invalid_request` | REST 400 | Settings: the body is not a JSON object |
 | `missing_field` | REST 400 | Settings: none of the settings fields is present |
 | `invalid_field` | REST 400 | Settings: a field has a wrong value, an entry is refused, the list is too long, or the field is unknown |
 | `unauthorized` | REST 401 | Settings: missing or invalid credential |
 | `forbidden` | REST 403 | Settings: the caller has no authority over the whole tenant, or the tenant does not exist |
 | `rate_limited` | REST 429 | Too many requests ([19.10](#1910-rate-limits-normative)) |
-| `internal_error` | REST 500 | The policy could not be read; the message was refused and can be retried ([19.3.4](#1934-order-of-checks)) |
+| `internal_error` | REST 500 (or another `5xx`) | The policy could not be read; the message was refused and can be retried ([19.3.4](#1934-order-of-checks)) |
 
 ## 19.10 Rate limits (Normative)
 
@@ -310,11 +324,13 @@ Route, deliver and resolve keep their limits from [08](08-api.md#rate-limits) an
 ## 19.11 Security considerations (Informative)
 
 - **Stolen agent API key, User Key or notify key.** None can change the settings or add a contact that counts. A stolen agent key can still add the agent's own blocks, which only make it stricter.
-- **Prompt-injected agent.** It cannot open its inbox, because its own key cannot add counting contacts. Where a provider uses the reply rule of [19.3.3](#1933-replies-and-provider-notices), an injected agent that writes to an attacker lets the attacker's replies in. That is why the rule is off unless the provider enables it, can be turned off by the tenant, and is limited in time.
+- **Credentials that create agents create members.** A User Key (03), a registration code ([18](18-registration-codes.md)) or a phished device approval ([17](17-device-approval.md)) is as strong as membership: its holder can register an agent whose creator is a member, and that agent passes every mode. 03 puts User Keys in agents' configuration, so a prompt-injected agent that holds one can do the same. For closed tenants, prefer codes pinned to a key (18) or device approval (17) to User Keys; notices of agent creation, where the provider sends them (for example [20.5.1](20-platform-api.md#2051-create-an-agent)), are how a theft is noticed. Whether User Keys keep creating members is an open question.
+- **Stolen mesh credential.** Its holder passes Host Authentication and can forge any member `from` in a Trusted-mode mesh ([19.2](#192-who-is-in-the-tenant-normative) rule 6). Strict mode limits it to senders whose keys it holds.
+- **Prompt-injected agent.** It cannot open its inbox, because its own key cannot add counting contacts. Where a provider uses the reply rule of [19.3.3](#1933-replies-and-provider-notices), an injected agent that writes to an attacker lets the attacker's replies in. That is why the rule is off by default, can be turned off by the tenant, and is limited in time.
 - **Stolen administrator credential or platform key.** It can open the tenant. Change logs and the owner notice of [19.5](#195-settings-endpoint-normative) let the tenant notice. A platform key reaches only tenants in its scope ([20](20-platform-api.md)).
-- **Another provider forging senders.** A provider can write any `from` under its own domains, but 19.3.2 stops it from matching an entry outside them. A provider entry trusts that provider's whole namespace.
-- **Several API nodes.** Settings reach every node within 60 seconds. During that time a node can still use the old values. Queued messages are checked again at each delivery attempt ([19.3.7](#1937-accepted-messages)), so a tightened policy also stops mail accepted earlier.
-- **Suspended, removed or deleted principals.** A suspended recipient of a hidden tenant looks unknown to refused senders, because the tenant rule runs first. A deleted tenant or recipient is unknown. A removed member's agents become outsiders ([19.2](#192-who-is-in-the-tenant-normative)).
+- **Another provider forging senders.** A provider can write any `from` under its own domains, but 19.3.2 stops it from matching an entry outside them, and 19.2 rule 5 stops any federated `from` from counting as a member, even one in the receiving provider's own domain. A provider entry trusts that provider's whole namespace.
+- **Several API nodes.** Settings reach every node within 60 seconds. During that time a node can still use the old values. Queued copies are checked again at each delivery attempt ([19.3.7](#1937-accepted-messages)), so a tightened policy also holds mail accepted earlier, and a corrected list releases it.
+- **Suspended, removed or deleted principals.** A suspended recipient of a hidden tenant looks unknown to refused senders, because the tenant rule runs first. A deleted tenant or recipient is unknown. A removed member's agents become outsiders, and the contacts that member added stop counting ([19.2](#192-who-is-in-the-tenant-normative), [19.3.1](#1931-who-the-rule-accepts)). A re-issued name inherits approvals, which is why 19.1.1 asks providers to hold deleted names.
 - **Key rotation.** Entries name addresses, so rotation needs no change to the list. TOFU pinning ([07](07-security.md#identity-conflict-detection)) still applies to the keys behind them.
 - **Lost answers and retries.** A sending client that repeats a refused send with the same `idempotency_key` gets the same refusal. A sending provider does not retry `sender_not_accepted` or `recipient_not_found`, but can retry a `5xx`.
 
@@ -323,8 +339,11 @@ Route, deliver and resolve keep their limits from [08](08-api.md#rate-limits) an
 - **Per-recipient exceptions.** A recipient that should be reachable by anyone (a public help desk) in a closed tenant. Today it needs its own tenant.
 - **Approval requests.** A refused outsider could ask to be approved, as a [policy hold](07-security.md#policy-holds-normative) to the tenant administrators, instead of a plain refusal.
 - **Published policy.** Whether the policy (not the list) should appear in resolution for allowed callers, so a sender knows replies may be refused.
-- **Authenticated remote resolution.** A signed resolve request from the sender's provider, naming the sender, would let approved outsiders resolve hidden recipients and get their `encryption_keys`. Not specified in v1.
+- **Authenticated remote resolution.** A signed resolve request from the sender's provider, naming the sender, would let approved outsiders resolve hidden recipients and get their `encryption_keys`, and would let token-exchange auth servers ([11](11-token-exchange.md)) check hidden agents. Not specified in v1.
 - **Provider-vouched sender keys.** Whether a `sender_public_key` covered by a verified provider signature, with the domain match of 06, may stand in for resolution of a hidden sender.
+- **User Keys and membership.** 19.3.1 treats a User Key as held by agents, yet an agent registered with one is a member (19.2 rule 3). This version keeps that. Should User Keys stop creating members in closed tenants?
+- **Re-checks after a federated hand-off.** A refusal at a later delivery attempt on the receiving side is not reported to a sender on another provider ([19.3.7](#1937-accepted-messages) item 6). A signed outcome notice back to the sending provider could carry it.
+- **Where mesh policy lives.** How a multi-host mesh stores the settings and spreads changes, and whether Trusted-mode meshes must support cross-host members at all ([19.2](#192-who-is-in-the-tenant-normative) rule 6).
 - **07 trust for removed members.** Whether agents of a removed member should also lose `verified` trust under [07](07-security.md#trust-level-determination). This section leaves 07 unchanged.
 
 ---
