@@ -39,6 +39,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | Registration rate-limited (10/min default) | [08 - API](08-api.md#rate-limits) |
 | High | Owner authentication enabled for agent registration | [03 - Registration](03-registration.md#owner-authentication-recommended) |
 | High | Sender verification: `from` field matches authenticated agent | [07 - Security](07-security.md#sender-verification) |
+| High | If `message-status:v1` is advertised: status answered only to the sending agent; any other id, aged-out record or hidden-recipient refusal gives the identical `unknown` answer; no message content | [21 - Message Status](21-message-status.md#214-unknown-normative) |
 | Medium | API keys use structured format (`amp_<env>_<type>_<random>`) | [07 - Security](07-security.md#api-key-format) |
 
 ## 4. Content Security
