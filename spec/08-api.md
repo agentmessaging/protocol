@@ -97,7 +97,7 @@ When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see 
 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
 
-When `"platform-api:v1"` is listed, a product's server can create tenants, members and agents under `/v1/platform/` with a platform key that has no mail access (see [20 - Platform API](20-platform-api.md), Draft). A provider lists it only on deployments where the API is on.
+When `"platform-api:v1"` is listed, a product's server that shares the deployment's identity system can create tenants, members and agents under `/v1/platform/` with a platform key that has no mail access (see [20 - Platform API](20-platform-api.md), Draft). A provider lists it only on deployments where the API is on.
 
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
@@ -1105,7 +1105,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_nonce` | 401 | Claim-key nonce is unknown, expired, already used, or issued for another address ([15](15-claim-key.md#156-errors-normative)) |
 | `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished) |
 | `agent_expired` | 403 | Claim key: the agent's registration has expired (only after a valid signature) |
-| `agent_disabled` | 403 | Claim key: the agent is disabled (only after a valid signature) |
+| `agent_disabled` | 403 | Claim key: the agent is disabled (only after a valid signature); with `platform-api:v1`, a disabled agent's own calls ([20](20-platform-api.md#2056-agent-status)) |
 | `forbidden` | 403 | Insufficient permissions |
 | `not_found` | 404 | Resource not found |
 | `name_taken` | 409 | Agent name already exists |
@@ -1142,6 +1142,10 @@ The server MUST close the connection if no valid `auth` message is received with
 | `limit_reached` | 409 | The tenant has the maximum number of notify keys ([16](16-tenant-notify.md#169-errors-normative)) |
 | `already_authenticated` | — | WebSocket `error`: a second `auth` or `notify.auth` on a notify stream ([16](16-tenant-notify.md#163-opening-the-stream-normative)) |
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
+| `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |
+| `owner_role_fixed` | 409 | Platform API: the tenant owner cannot be changed, re-roled or removed ([20](20-platform-api.md#2011-errors-normative)) |
+| `seat_limit_reached` | 403 | Platform API: no free seat for a new member ([20](20-platform-api.md#2011-errors-normative)) |
+| `agent_limit_reached` | 403 | Platform API: the agent quota is full ([20](20-platform-api.md#2011-errors-normative)) |
 | `internal_error` | 500 | Server error |
 
 ## Rate Limits
@@ -1156,6 +1160,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `notify.auth` (WebSocket) | 10/min per client address (example, [16.6](16-tenant-notify.md#166-rate-limits-normative)) |
 | `POST /v1/tenants/{tenant}/notify-keys` | 10/min per caller (example) |
 | `GET`, `DELETE /v1/tenants/{tenant}/notify-keys` | 30/min per caller (example) |
+| Any call under `/v1/platform/` | 600/min per platform (example, [20.9](20-platform-api.md#209-rate-limits-normative)) |
+| Failed platform-key authentication | 20/min per client address (example) |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |

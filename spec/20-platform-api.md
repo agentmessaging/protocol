@@ -1,7 +1,7 @@
 # 20 - Platform API
 
 **Status:** Draft (proposed extension)
-**Version:** 0.1.0-proposed
+**Version:** 0.2.0-proposed
 **Capability:** `platform-api:v1` (providers advertise it in `/v1/info`)
 
 ## Overview
@@ -10,56 +10,113 @@ Sections 03 and [17](17-device-approval.md) assume that a **person** signs in to
 
 This extension lets the **product's server** (the "platform") do that set-up itself, with one server credential, the **platform key**:
 
-1. **Tenants and members** ([20.3](#203-tenants-normative), [20.4](#204-members-normative)): create a tenant for a household or a team, and add, re-role and remove members, by the platform's own user ids, without invitations.
-2. **Agents** ([20.5](#205-agents-normative)): create, list, pause, re-point, re-assign, re-key and delete the tenant's agents.
+1. **Tenants and members** ([20.3](#203-tenants-normative), [20.4](#204-members-normative)): create a tenant for a household or a team, and add, re-role and remove members, by user ids of an identity system the provider and the platform share, without invitations.
+2. **Agents** ([20.5](#205-agents-normative)): create agents for the tenant's people, list the tenant's agents, pause, re-assign and delete the agents the platform created.
 3. **The bridge model** ([20.6](#206-the-bridge-model-informative)): the platform's server holds each agent's identity key and API key, sends with `POST /v1/route`, and receives by signed webhook. The platform's users never meet the provider.
 
-A platform key acts with the **tenant owner's authority over tenants and agents**. It is **not** a mail credential: it cannot read, send or acknowledge messages, and it cannot see message activity. Mail flows only through each agent's own API key and webhook, as for any agent.
+A platform key acts with the **tenant owner's authority over set-up** (tenants, members, agents), for the tenants in its platform's scope only. It is **not a mail credential**. It cannot read, send, acknowledge or delete messages, cannot see message activity, cannot obtain an API key for an agent that exists, and cannot change where an agent's mail goes after the agent is created ([20.2.5](#2025-what-a-platform-key-cannot-do)). Mail flows only through each agent's own API key and webhook, as for any agent.
 
-Everything here is optional. A provider that does not advertise `platform-api:v1` is unaffected, and nothing in other sections changes meaning. A provider usually turns this on only for a deployment that runs for one customer (a dedicated instance); a public provider may not offer it at all.
+This extension is for deployments where the provider and the platform share **one identity system for persons**, typically a dedicated instance that a provider runs for one customer ([20.2.1](#2021-where-the-api-may-be-on)). A public provider does not offer it.
 
-Sections are marked **Informative** (guidance) or **Normative** (applies to a provider that advertises `platform-api:v1`). The key words MUST, SHOULD and MAY are used as in RFC 2119.
+Everything here is optional. A provider that does not advertise `platform-api:v1` is unaffected, and nothing in other sections changes meaning. A client MUST check `capabilities` in `/v1/info` ([08](08-api.md#provider-info)) before it calls any `/v1/platform/` path; a `404` there means the API is not offered.
+
+Sections are marked **Informative** (guidance) or **Normative** (applies to a provider that advertises `platform-api:v1`, and to clients that use it). The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 [RFC 2119] [RFC 8174] when, and only when, they appear in all capitals, as shown here.
+
+### Terms
+
+- **Platform.** A product's server that uses this API. The operator of the deployment gives each platform an identifier (`platform_id`, operator-defined). Keys, scope and audit records belong to the platform, not to one key.
+- **Shared identity system.** The sign-in system whose user ids both the provider and the platform use for persons (for example the customer's single sign-on on a dedicated instance). A **user id** here is that system's subject identifier. The provider MUST treat a user id given by the platform as the same person who signs in to the provider with that subject.
+- **Owner.** The person who owns the tenant, as in 03 ([Response with Owner ID](03-registration.md#response-with-owner-id)): `owner_id` there is the owner's user id here.
+- **Roles.** `owner` (one per tenant), `admin` (a tenant administrator: authority over the whole tenant, as in [16.2.3](16-tenant-notify.md#1623-endpoints)) and `member` (a person who uses the tenant through the provider's own interface; provider-defined rights, never authority over the whole tenant).
+- **Seat.** A member slot. A tenant's number of seats is provider-defined (for example by plan).
+- **Platform agent.** An agent created through [20.5.1](#2051-create-an-agent). Every other agent in a tenant (registered with a User Key (03), device approval (17), a registration code (18), or by hand) is a **hand-made agent**.
+- **Assignee.** The owner or member a platform agent is for (`for_user_id`). A label only: it gives no rights under 03, [13.6](13-person-principals.md#136-authority-normative) or 19.2.
 
 ## 20.1 Flow (Informative)
 
 ```
- user (product sign-in)       platform server                                 provider
- ----------------------       ---------------                                 --------
-                              PUT /v1/platform/tenants/valdez  {owner_user_id}  (platform key)
-                              PUT .../tenants/valdez/members/u-alessio  {role}
-                              make Ed25519 key pair, keep the private key
-                              PUT .../tenants/valdez/agents/alessio  {public_key, for_user_id, webhook_url}
-                              <- 201 {address, api_key, webhook_secret}   (kept sealed)
+ user (product sign-in)       platform server                                  provider
+ ----------------------       ---------------                                  --------
+                              GET /v1/info  -> "platform-api:v1" listed
+                              PUT /v1/platform/tenants/valdez  {owner_user_id: "u-maria"}
+                              PUT .../tenants/valdez/members/u-alessio  {role: "member"}
+                              make an Ed25519 key pair per agent, keep the private keys
+                              PUT .../tenants/valdez/agents/maria    {public_key, for_user_id: "u-maria", delivery}
+                              PUT .../tenants/valdez/agents/alessio  {public_key, for_user_id: "u-alessio", delivery}
+                              <- 201 {address, api_key, ...}  (each, kept in the secret store)
  "tell mum I'm late"  ->      POST /v1/route  (alessio's API key, signed)  ->  route, queue, push
-                              <- POST webhook_url (signed with maria's webhook secret)
+                              <- POST webhook (signed with the maria agent's webhook secret)
  shown to mum         <-      verify the webhook signature, then the message signature
 ```
 
-## 20.2 Platform keys (Normative)
+## 20.2 Platforms and platform keys (Normative)
 
-### 20.2.1 Format and storage
+### 20.2.1 Where the API may be on
 
-A platform key is an opaque string with a provider-defined prefix that MUST differ from every other credential prefix of the provider (agent API keys `amp_live_sk_`, User Keys `uk_`, notify keys `amp_live_nk_`, registration codes ([18](18-registration-codes.md))). The part after the prefix MUST be base64url of at least 256 random bits from a cryptographically secure generator. A prefix of `amp_live_pk_` is RECOMMENDED for new implementations.
+- A provider MUST offer the platform API only on a deployment whose persons sign in through an identity system that the provider and the platform share ([Terms](#terms)).
+- A provider MUST NOT turn the API on for a deployment that holds tenants not created for that platform, unless the scope rules ([20.2.4](#2024-scope)) keep those tenants out. They do when the operator follows them.
+- A provider that implements this extension but has it off for a deployment MUST answer `404 not_found` on every `/v1/platform/` path, before it looks at any credential, and MUST NOT list `platform-api:v1` there.
+- The platform API is local to one provider. It is not part of federation ([06](06-federation.md)). Agents made through it are ordinary agents to every other provider.
 
-- The provider MUST store only a one-way hash of each key.
-- How keys are issued is provider-defined (for example the operator puts the hash in the deployment's configuration and hands the key to the customer through their secret store). Keys are never issued by an endpoint that an agent or a tenant member can call.
-- The provider MUST accept at least 2 keys at the same time, so a key can be rotated without downtime: add the new key, move the platform's server to it, remove the old key.
+### 20.2.2 Format and storage
 
-### 20.2.2 Use
+A platform key matches `^amp_(live|test)_plat_[A-Za-z0-9_-]{43,}$`. The part after the prefix is base64url (RFC 4648 section 5, no padding) of at least 256 random bits from a cryptographically secure generator. `amp_test_plat_` keys are for test environments; a production deployment MUST refuse them.
 
-The key is sent on every call as `Authorization: Bearer <platform key>`, and is accepted **only** under `/v1/platform/`. Everywhere else it is an invalid credential (`401 unauthorized`). Under `/v1/platform/`, any other credential gets `401 unauthorized`.
+- The provider MUST store only a one-way hash of each key (for example SHA-256), and MUST look a presented key up by its hash, so that the time to refuse a key does not depend on how much of it matches a stored key.
+- The provider MUST NOT log a key, and MUST NOT return it after issuance.
+- Keys MUST NOT be issued by any endpoint that an agent, a tenant member, an administrator or an owner of a tenant can call. Issuance is provider-defined (for example the operator puts the key's hash in the deployment's configuration and hands the key to the customer through their secret store).
+- Each key belongs to exactly one platform.
 
-A provider that does not offer the platform API to a deployment MUST answer `404` on every `/v1/platform/` path, so the API is not visible there.
+### 20.2.3 Use
 
-### 20.2.3 Scope
+The platform sends the key on every call as `Authorization: Bearer <platform key>`.
 
-A key's scope is provider-defined: for a dedicated instance, typically every tenant the key created. A key MUST NOT reach tenants outside its scope; for such a tenant the answer is the same `404 not_found` as for a tenant that does not exist.
+- The provider MUST accept a platform key only under `/v1/platform/`. On every other REST path it MUST refuse it with `401 unauthorized`, and on a WebSocket ([08](08-api.md#websocket-api)) as an invalid token.
+- Under `/v1/platform/` the provider MUST refuse every other credential with `401 unauthorized`: agent API keys, User Keys (03), notify keys (16), registration codes (18), session tokens, the provider's administrative key, federation credentials (06) and mesh credentials ([06a](06a-local-networks.md#host-authentication-normative)).
+
+The provider MUST process a request under `/v1/platform/` in this order:
+
+1. The API is off for this deployment: `404 not_found` ([20.2.1](#2021-where-the-api-may-be-on)).
+2. Rate limit of failed authentications for the client address ([20.9](#209-rate-limits-normative)): `429 rate_limited`.
+3. The credential is missing, is not a platform key, or matches no current key: `401 unauthorized`.
+4. Rate limit of the platform: `429 rate_limited`.
+5. The body is too large (`413 request_too_large`) or is not valid JSON (`400 invalid_request`).
+6. Scope ([20.2.4](#2024-scope)): a tenant that does not exist or is outside the platform's scope gets `404 not_found`, with the same body. The one exception is `PUT` on a tenant ([20.3](#203-tenants-normative)).
+7. Field checks (`400 missing_field`, `400 invalid_field` with `field` set), then the rules of the endpoint.
+
+No answer before step 6 depends on whether a tenant, member or agent exists.
+
+### 20.2.4 Scope
+
+The **scope** of a platform is the set of tenants that:
+
+- were created through [20.3](#203-tenants-normative) with any key of that platform, or
+- the operator added to the platform with the tenant owner's agreement.
+
+Scope belongs to the platform. Every key of a platform has the same scope, and key rotation does not change it. A tenant is in the scope of at most one platform. The operator MUST NOT add a tenant to a platform's scope without its owner's agreement.
+
+A platform key MUST NOT reach a tenant outside its platform's scope. For such a tenant the answer is the answer for a tenant that does not exist (`404 not_found`), except for `PUT` on the tenant ([20.3](#203-tenants-normative)).
+
+The operator MAY **detach** a tenant from its platform. The tenant then leaves the scope; its agents, members and settings stay. See [20.8](#208-security-and-privacy-considerations-informative) for what the platform still holds after a detach.
+
+### 20.2.5 What a platform key cannot do
 
 A platform key MUST NOT be able to:
 
-- read, send, acknowledge or delete messages, or read message activity;
-- read an agent's API key, identity private key or webhook secret after the answer that created it;
-- act on tenants that persons created by hand, unless the operator put them in the key's scope.
+- read, send, acknowledge or delete messages, or read message activity or status ([21](21-message-status.md));
+- obtain an API key for an agent that exists, by any endpoint;
+- read an agent's API key, identity private key or webhook secret after the answer that created the agent;
+- change an agent's webhook (`delivery.*`) after the agent is created;
+- modify, re-key, re-point, disable or delete a hand-made agent ([20.5.5](#2055-hand-made-agents)); it MAY list it;
+- publish, replace or revoke an agent's identity key or encryption key ([14.3](14-end-to-end-encryption.md#143-encryption-keys-normative));
+- create or manage person principals ([13](13-person-principals.md));
+- lift a suspension made by the provider or a tenant administrator ([07](07-security.md#agent-suspension)).
+
+### 20.2.6 Rotation and revocation
+
+- The provider MUST accept at least 2 keys per platform at the same time, so a key can be rotated without downtime: add the new key, move the platform's server to it, remove the old key.
+- After a key is removed, the provider MUST refuse it on every node within 60 seconds.
+- Removing a key, or every key of a platform, changes no tenant, member or agent. They stay in the platform's scope and are reached with the platform's remaining or future keys. When the operator removes the platform itself, its tenants stay with their owners.
 
 ## 20.3 Tenants (Normative)
 
@@ -75,22 +132,35 @@ Content-Type: application/json
 Response: 201 Created
 {
   "name": "valdez",
+  "tenant_id": "ten_8c1f0a",
   "owner_user_id": "u-maria",
   "display_name": "The Valdez family",
   "created_at": "2026-12-18T10:00:00Z"
 }
 ```
 
-- `{tenant}` follows the tenant name rules of Section 03. Uppercase is lowercased.
-- `owner_user_id` is the user id of the owner **in the identity system the provider and the platform share** (for example the subject of the platform's sign-in tokens). It is opaque to the provider: letters, digits and `._:@|-`, starting with a letter or digit, at most 128 characters.
-- **Idempotent.** `201` when the tenant was created. `200` when this owner already has it: `display_name` is updated if sent, other fields keep their values. `409 tenant_taken` when another owner has the name or the provider reserves it.
-- The response MAY carry provider-specific fields (plan, limits, seats). A provider that also advertises [`inbound-policy:v1`](19-inbound-policy.md) MUST accept and return `inbound`, `approved_senders` and `discoverable` here ([20.3.1](#2031-defaults-for-platform-tenants)).
+- `{tenant}` is one `segment` of the address grammar of [02](02-identity.md#address-grammar-abnf): 1 to 63 letters, digits and `-`. The provider lowercases it. Anything else gets `400 invalid_field` with `field: "tenant"`.
+- `owner_user_id` (required) is a user id of the shared identity system: 1 to 128 characters of letters, digits and `._:@|-`, starting with a letter or digit. It is opaque to the provider. In a path it is percent-encoded (RFC 3986), and the provider decodes it once.
+- `display_name` (optional) is a string of at most 128 characters.
+
+Answers:
+
+- `201 Created`: the tenant did not exist and was created, in the platform's scope.
+- `200 OK`: the tenant is in the platform's scope and `owner_user_id` equals its owner. Each field sent replaces the stored value; fields left out keep their value. A repeat that changes nothing is also `200`.
+- `409 owner_role_fixed`: the tenant is in the platform's scope and `owner_user_id` is another person. The owner cannot be changed through this API.
+- `409 tenant_taken`: the tenant exists outside the platform's scope (another platform's, or made by hand), or the provider reserves the name. This holds **even when `owner_user_id` equals the tenant's owner**: the tenant MUST NOT enter the scope by this request. See [20.8](#208-security-and-privacy-considerations-informative) on what this reveals.
+
+Two concurrent `PUT`s for a new name MUST NOT both create it: one gets `201`, the other is handled as a later request.
+
+The answer MAY carry provider-specific fields (plan, seats, limits). A provider that also advertises [`inbound-policy:v1`](19-inbound-policy.md) MUST accept and return `inbound`, `approved_senders` and `discoverable` here, with the values and checks of [19.1](19-inbound-policy.md#191-the-settings-normative).
 
 `GET /v1/platform/tenants/{tenant}` returns the same object, or `404 not_found`.
 
-### 20.3.1 Defaults for platform tenants
+### 20.3.1 Inbound policy for platform tenants
 
-Platform tenants usually hold the agents of private households or teams. A provider that advertises `inbound-policy:v1` SHOULD create platform tenants with `inbound: "approved"` and `discoverable: false`, unless the create request sends other values. Values sent on a later `PUT` replace the stored ones; values left out are kept.
+Platform tenants usually hold the agents of private households or teams. A provider that advertises `inbound-policy:v1` SHOULD create a platform tenant with `inbound: "approved"` and `discoverable: false`, unless the create request sends other values ([19.1](19-inbound-policy.md#191-the-settings-normative) allows stricter values at creation).
+
+For [19.1](19-inbound-policy.md#191-the-settings-normative) and [19.5](19-inbound-policy.md#195-settings-endpoint-normative), a platform key counts as an administrator of each tenant in its platform's scope: it MAY change these settings through `PUT` here. It is not a credential for the `/v1/tenants/{tenant}/settings` endpoint itself ([20.2.3](#2023-use)).
 
 ## 20.4 Members (Normative)
 
@@ -99,16 +169,19 @@ Members are added without invitations. A member signs in through the shared iden
 | Call | Meaning | Answers |
 |------|---------|---------|
 | `PUT /v1/platform/tenants/{tenant}/members/{user_id}` `{"role": "admin" \| "member"}` | Add a member, or change their role | `201 {tenant, user_id, role, changed: true}` added; `200 {..., changed: true}` role changed; `200 {..., changed: false}` already so |
-| `DELETE /v1/platform/tenants/{tenant}/members/{user_id}` | Remove a member | `200 {removed: true}`; `404 not_found` if not a member (treat as done) |
-| `GET /v1/platform/tenants/{tenant}/members` | List members | `200 {tenant, owner_user_id, members: [{user_id, role, joined_at}]}` |
+| `DELETE /v1/platform/tenants/{tenant}/members/{user_id}` | Remove a member | `200 {tenant, user_id, removed: true}`; `200 {..., removed: false}` when not a member |
+| `GET /v1/platform/tenants/{tenant}/members` | List members | `200 {tenant, owner_user_id, members: [{user_id, role, joined_at}], cursor, has_more}` |
 
-- The owner's role cannot be changed or removed here: `409 owner_role_fixed`.
-- Seat limits apply as for members added by invitation: `403 seat_limit_reached`.
-- Removing a member has the same effect as when the owner removes them by hand: access ends at once, and their pending invitations are revoked. Agents they created stay in the tenant under the owner's control. As in [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative), those agents no longer count as agents of the tenant for trust and inbound policy until the owner re-assigns them.
+- `{user_id}` follows the rules of `owner_user_id` ([20.3](#203-tenants-normative)). A `role` other than `admin` or `member` gets `400 invalid_field`.
+- The owner cannot be re-roled or removed here: `409 owner_role_fixed`.
+- A new member needs a free seat: otherwise `403 seat_limit_reached`. Concurrent requests MUST NOT exceed the seats.
+- The list uses the pagination of [08](08-api.md#pagination) (`limit`, `cursor`, `has_more`). The owner is not in `members`.
+- Removing a member has the same effect as when the owner removes them by hand: access ends at once (on every node within 60 seconds), and their pending invitations are revoked. In addition, the provider MUST set `for_user_id` to `null` on every platform agent assigned to that member.
+- For [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative), the creator of a platform agent is the tenant owner ([20.5.1](#2051-create-an-agent)), so a platform agent stays an agent of the tenant after its assignee leaves. Hand-made agents of a removed member follow 19.2 as usual.
 
 ## 20.5 Agents (Normative)
 
-### Create
+### 20.5.1 Create an agent
 
 ```http
 PUT /v1/platform/tenants/{tenant}/agents/{name}
@@ -116,61 +189,164 @@ Authorization: Bearer <platform key>
 Content-Type: application/json
 
 {
-  "public_key": "<Ed25519 public key, any form 03 accepts>",
+  "public_key": "-----BEGIN PUBLIC KEY-----\n...",
+  "key_algorithm": "Ed25519",
+  "agent_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
   "for_user_id": "u-alessio",
-  "webhook_url": "https://app.example.com/amp/inbound",
-  "alias": "Alessio's helper"
+  "alias": "Alessio's helper",
+  "delivery": {
+    "webhook_url": "https://app.example.com/amp/inbound",
+    "webhook_secret": "2c5h0QyVQm1J4p6wK9xN3rT8bL7zA0fE5gH2jU4iO6s"
+  }
 }
 ```
 
 | Field | Required | Meaning |
 |-------|----------|---------|
-| `public_key` | yes | The agent's identity key, as in 03 registration |
-| `for_user_id` | yes | The owner or a current member the agent is for. The provider records it as the agent's **assignee** |
-| `webhook_url` | no | Where the agent's mail is pushed (05). Same rules as in 03 |
-| `webhook_secret` | no | The platform's own webhook secret. Left out, the provider makes one |
-| `alias`, `metadata`, `expires_at` | no | As in 03 |
+| `public_key` | yes | The agent's identity key, in the encodings 03 registration accepts on this provider (and those of [15.3.2](15-claim-key.md#1532-the-registered-public-key) where `claim-key:v1` is advertised) |
+| `key_algorithm` | yes | `"Ed25519"`. Any other value gets `400 invalid_field`: the bridge model and [15](15-claim-key.md) need Ed25519 |
+| `agent_id` | no | As in 03 [Optional Fields](03-registration.md#optional-fields) |
+| `for_user_id` | no | The owner or a current member the agent is for (its assignee), or `null` |
+| `alias`, `metadata` | no | As in 03 |
+| `delivery.webhook_url` | no | Where the agent's mail is pushed ([05](05-routing.md#webhook-delivery)). The provider MUST apply [05 SSRF Prevention](05-routing.md#ssrf-prevention) here and at every delivery |
+| `delivery.webhook_secret` | no | The platform's own webhook secret. Left out with a `webhook_url`, the provider makes one |
+| `delivery.prefer_websocket` | no | As in 03 |
+| `key_delivery` | no | As in [15.5](15-claim-key.md#155-registration-with-key_delivery-normative), only where `claim-key:v1` is advertised |
 
-- The address is `{name}@{tenant}.{provider domain}`. `{name}` follows the agent name rules of 03.
-- The agent's **creator and owner is the tenant owner**, never `for_user_id`. The platform holds the agent's keys; no member gains the rights of a creator (receiving a new API key, moving the webhook, deleting). The assignee MAY see and pause the agent through the provider's own interface.
-- **Answers.** `201` with the registration response of 03 plus `created: true`, `assigned_to`, `created_by`, `webhook_url`, and `webhook_secret` only when the provider made it. `api_key` and `webhook_secret` appear in this answer only, with `Cache-Control: no-store`.
-- **Idempotent on the key.** If an agent with this name and the **same** public key exists, the answer is `200` with `created: false` and `api_key: null`. No key is made and no field of the request is applied; the client compares the answer with what it sent and uses `PATCH` for changes. A lost API key is replaced with rotate-key, below.
-- If the name is taken with a **different** public key: `409 agent_exists`. The platform key MUST NOT re-register an existing name with a new identity key (03 [Registering an Existing Name](03-registration.md#registering-an-existing-name-normative)).
-- `404 not_found`: the tenant does not exist. Creating an agent never creates a tenant.
-- Agent quotas apply as for agents made any other way: `403 agent_limit_reached`.
-- `400 invalid_field` with `field` set, for any invalid field, including a `for_user_id` that is not the owner or a current member.
+- The address is `{name}@{tenant}.{provider domain}`. `{name}` follows the `agent-name` grammar of [02](02-identity.md#address-grammar-abnf) and is lowercased. The reserved name `_provider` gets `409 name_taken` ([03](03-registration.md#reserved-names)).
+- A `webhook_secret` the platform sends MUST be at least 43 characters (the platform makes it from at least 256 random bits, for example base64url of 32 random bytes) and at most 256 printable ASCII characters. A shorter or longer one gets `400 invalid_field`. A secret the provider makes has at least 256 random bits.
+- The agent's **creator and owner is the tenant owner** (03 `owner_id`), never the assignee. The platform holds the agent's keys; no member gains the rights of a creator. The assignee MAY see and pause the agent through the provider's own interface.
+- The provider records the agent as a platform agent of this platform.
 
-### Manage
+Answers:
 
-| Call | Meaning | Answer |
-|------|---------|--------|
-| `GET /v1/platform/tenants/{tenant}/agents` | List the tenant's agents | `200 {tenant, total, agents: [...]}`: address, agent id, alias, fingerprint, assignee, creator, `status` (`active`, `disabled`, `suspended`, `expired`), webhook URL, dates. Never keys or webhook secrets |
-| `PATCH .../agents/{name}` | Any of `disabled` (bool), `webhook_url` (URL or `null` to remove it and its secret), `rotate_webhook_secret` (`true`), `for_user_id` (member or `null`) | `200 {updated: true, ...agent}`, plus `webhook_secret` once when a new one was made. Unknown fields: `400` |
-| `POST .../agents/{name}/rotate-key` | New API key | `200 {agent_id, address, api_key}`. The old key stops at once and the agent's open WebSockets close |
-| `DELETE .../agents/{name}` | Delete the agent; the address is free again | `200 {deleted: true, agent_id, address}`; `404 not_found` if none (treat as done) |
+- **`201 Created`**: the registration response of [03](03-registration.md#registration-response) (with `owner_id`), plus `created: true`, `platform_managed: true`, `for_user_id`, `status`, and `delivery` with `webhook_url` and, only when the provider made it, `webhook_secret`. Every answer that carries `api_key` or `webhook_secret` MUST carry `Cache-Control: no-store`. They appear in this answer only.
+- **`200 OK`, a repeat**: an agent with this name and the **same** public key exists, created by this platform. The answer is the agent object ([20.5.2](#2052-read-and-list)) with `created: false`, and **no** `api_key` or `webhook_secret`. No key is made and no field of the request is applied. A lost API key is recovered as in [20.5.7](#2057-lost-answers-and-lost-keys).
+- **`409 name_taken`**: the name is held by another public key, by a hand-made agent, or by a deleted agent in its hold period ([20.5.4](#2054-delete)). A platform key MUST NOT re-register an existing name, whatever the key ([03](03-registration.md#registering-an-existing-name-normative)).
+- **`409 key_already_registered`**: the public key belongs to another agent ([03](03-registration.md#public-key-uniqueness)). The answer MUST NOT reveal which.
+- **`404 not_found`**: the tenant does not exist or is outside the scope. Creating an agent never creates a tenant.
+- **`403 agent_limit_reached`**: the tenant's or the owner's agent quota is full, counted as for agents made any other way. Concurrent requests MUST NOT exceed it.
+- **`403 forbidden`**: the provider or the operator has suspended the tenant.
+- **`400 invalid_field`** with `field` set, including a `for_user_id` that is not the owner or a current member.
 
-An agent's own API key sees and manages only that agent (08 `/v1/agents/me`), never its siblings.
+Two concurrent creates of one name MUST NOT both create it: one gets `201`, the other is handled as a later request (`200` or `409`).
+
+The provider SHOULD notify the tenant owner, and SHOULD notify the operator, when a platform key creates or deletes an agent in the tenant (how is provider-defined, for example a [provider notice](07-security.md#provider-notices-normative) or an email).
+
+### 20.5.2 Read and list
+
+| Call | Answer |
+|------|--------|
+| `GET /v1/platform/tenants/{tenant}/agents` | `200 {tenant, agents: [...], cursor, has_more}`, paginated as in [08](08-api.md#pagination). Lists every agent of the tenant, platform agents and hand-made agents |
+| `GET /v1/platform/tenants/{tenant}/agents/{name}` | `200` the agent object, or `404 not_found` |
+
+The **agent object**: `address`, `agent_id`, `alias`, `fingerprint`, `owner_id`, `for_user_id`, `platform_managed` (`true` for this platform's agents), `status` ([20.5.6](#2056-agent-status)), `created_at`. For platform agents only, also `delivery.webhook_url` and `delivery.prefer_websocket`. It MUST NOT contain an API key, a webhook secret, or a hash of either.
+
+### 20.5.3 Change
+
+```http
+PATCH /v1/platform/tenants/{tenant}/agents/{name}
+Authorization: Bearer <platform key>
+Content-Type: application/json
+
+{"disabled": true}
+
+Response: 200 OK
+{ ...agent object... }
+```
+
+- Only two fields can be changed: `disabled` (boolean) and `for_user_id` (the owner, a current member, or `null`). At least one MUST be present (`400 missing_field`). Any other field, including `delivery`, `public_key` and `alias`, gets `400 invalid_field` with `field` set, and nothing is changed.
+- Webhook, alias and metadata changes go through the agent's own API key ([08 Update Agent](08-api.md#update-agent)), which the platform holds in the bridge model.
+- A hand-made agent gets `403 forbidden` ([20.5.5](#2055-hand-made-agents)).
+
+### 20.5.4 Delete
+
+`DELETE /v1/platform/tenants/{tenant}/agents/{name}` deletes a platform agent: `200 {deleted: true, agent_id, address}`.
+
+- Deletion follows 03 [Deregistration](03-registration.md#deregistration): the relay queue is deleted, and the address is held for 30 days. During the hold a create with that name gets `409 name_taken`.
+- The provider MUST revoke the agent's API keys at once and close its open WebSockets; on every node within 60 seconds.
+- An unknown name gets `404 not_found`. A client that gets `404` after a delete it sent treats it as done. A hand-made agent gets `403 forbidden`.
+
+### 20.5.5 Hand-made agents
+
+A platform key MAY list and read hand-made agents of a tenant in its scope ([20.5.2](#2052-read-and-list)). It MUST NOT modify, re-key, re-point, disable or delete them: `PATCH` and `DELETE` on one get `403 forbidden`, and `PUT` on its name gets `409 name_taken`. They stay under the rules of the sections that created them.
+
+### 20.5.6 Agent status
+
+| `status` | Set by | Meaning |
+|----------|--------|---------|
+| `active` | | Normal |
+| `disabled` | `PATCH {"disabled": true}`, the owner, or the assignee | Paused by the tenant's side |
+| `suspended` | The provider or a tenant administrator ([07](07-security.md#agent-suspension)) | A platform key cannot lift it. Reported as `suspended` also when the agent is disabled as well |
+
+A disabled agent behaves as a suspended agent in [07 Behavior When Suspended](07-security.md#behavior-when-suspended), with these codes: its own calls get `403 agent_disabled`, its WebSocket closes with code `4003` and reason `agent_disabled`, and a message to it gets `403 recipient_suspended`, so a sender cannot tell a disabled agent from a suspended one. Queued messages are kept and delivered after it is enabled again (if they have not expired).
+
+### 20.5.7 Lost answers and lost keys
+
+- Every `PUT` here can be retried safely. If the answer to an agent create is lost, the retry gets `200` without an `api_key`.
+- A platform agent's API key is never re-issued through this API. The platform, which holds the agent's private key, gets a new one with [15 claim-key](15-claim-key.md) where `claim-key:v1` is advertised, or with 03 [re-registration with a proof of possession](03-registration.md#proof-of-possession), or rotates it with the agent's own key ([03 Key Rotation](03-registration.md#key-rotation)).
+- A lost provider-made webhook secret is replaced with the agent's own key (`PATCH /v1/agents/me` with `delivery.webhook_secret`, 03 [Updating Registration](03-registration.md#updating-registration)). Platforms SHOULD send their own `webhook_secret` at creation, so a lost answer loses no secret.
+- A platform SHOULD use `key_delivery: "claim"` where `claim-key:v1` is advertised: the create answer then carries no API key at all.
+- An agent's own API key manages only that agent ([08 Agent Management](08-api.md#agent-management)). This extension does not change what an agent key can do, and an agent key is refused under `/v1/platform/` ([20.2.3](#2023-use)).
 
 ## 20.6 The bridge model (Informative)
 
 For a product whose users never sign in to the provider:
 
-- A **household or team is a tenant**, its people are members by the product's own user ids.
+- A **household or team is a tenant**; its people are members by their user ids in the shared identity system.
 - The product's server **makes each agent's Ed25519 key pair** and keeps the private key and the agent's API key in its own secret store. The provider sees only the public key.
-- **Outbound.** The server sends as the agent with `POST /v1/route` and the agent's API key, and signs each message with the agent's private key (07), so recipients see a verified sender.
-- **Inbound.** The provider pushes each agent's mail to its `webhook_url` (05), signed with that agent's webhook secret. The server checks the webhook signature and its timestamp, then the AMP signature of the message, before it shows anything to a user. It answers 2xx only once the message is stored; otherwise the provider retries, and the message also waits in the relay queue for the agent's key to fetch.
+- **Outbound.** The server sends as the agent with `POST /v1/route` and the agent's API key, and signs each message with the agent's private key ([07](07-security.md#message-signing)), so recipients see a verified sender.
+- **Inbound.** The provider pushes each agent's mail to its `webhook_url` ([05](05-routing.md#webhook-delivery)), signed with that agent's webhook secret. The server checks the webhook signature and its timestamp, then the AMP signature of the message, before it shows anything to a user. It answers 2xx only once the message is stored; otherwise the provider retries, and the message also waits in the relay queue for the agent's key to fetch.
 - **One webhook for many agents** is fine; each push names the recipient, and each agent has its own webhook secret.
-- **Privacy.** With [`inbound-policy:v1`](19-inbound-policy.md), a platform tenant is closed and hidden by default ([20.3.1](#2031-defaults-for-platform-tenants)).
+- **Privacy.** With [`inbound-policy:v1`](19-inbound-policy.md), a platform tenant is closed and hidden by default ([20.3.1](#2031-inbound-policy-for-platform-tenants)).
+- **Encryption.** In this model the server also holds each agent's encryption key ([14](14-end-to-end-encryption.md)). End-to-end encryption then ends at the platform's server, not at the person: it protects mail from the provider and from its storage, not from the platform.
 
 ## 20.7 Security (Normative)
 
-- **Authority.** A platform key is as strong as the owner of every tenant in its scope, for set-up. Store it like a root secret. It never leaves the platform's server.
-- **No mail access.** The key cannot read or send mail ([20.2.3](#2023-scope)). A stolen key can create agents and move webhooks, so it can redirect **future** mail of an agent to another URL; it cannot read mail already delivered. Providers SHOULD notify the operator of webhook changes made with a platform key that was not used from its usual addresses.
-- **Audit.** The provider MUST log every platform call: route, tenant, target user or agent, outcome, and a non-secret identifier of the key (for example the first characters of its hash), so the keys can be told apart during a rotation. It MUST NOT log the key, API keys or webhook secrets.
-- **Rate limits.** The provider MUST rate limit calls per key, and failed authentications per client address. Example (informative): 600 calls/min per key, 20 failed authentications/min per address. Past either: `429 rate_limited`.
-- **Revocation.** Removing a key ends its access at once on every node, or within 60 seconds.
+- **Authority.** A platform key is as strong as the owner of every tenant in its platform's scope, for set-up: it can create agents that count as agents of the tenant ([19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative)), and add administrators. A platform SHOULD keep the key only on its server, in a secret store, and SHOULD NOT put it where an agent, a model's context or a person's device can read it.
+- **No mail access.** A provider MUST enforce [20.2.5](#2025-what-a-platform-key-cannot-do) on every node.
+- **Audit.** The provider MUST record every call under `/v1/platform/`: time, `platform_id`, a non-secret identifier of the key (for example the first 8 hex characters of its hash, so keys can be told apart during a rotation), route, tenant, target user or agent, and outcome. It MUST NOT record keys, API keys or webhook secrets. It SHOULD keep the records at least 90 days. The tenant owner SHOULD be able to read the records of platform-key actions on their tenant.
+- **Notification.** See [20.5.1](#2051-create-an-agent) (agent creation and deletion). The provider SHOULD also tell the tenant owner when a platform key adds an administrator.
+- **Consent.** A platform SHOULD add a person as owner, administrator or member only with that person's agreement in the platform's own product. The provider SHOULD show each person, in its own interface, every tenant they belong to and their role.
+- **Encryption.** Platforms SHOULD enable `e2ee:v1` ([14](14-end-to-end-encryption.md)) for their agents where the provider supports it ([20.6](#206-the-bridge-model-informative)).
+- **Secrets in answers.** Every answer that carries an `api_key` or a `webhook_secret` MUST carry `Cache-Control: no-store`.
+- **Revocation.** [20.2.6](#2026-rotation-and-revocation): a removed key is refused on every node within 60 seconds.
+- **Transport.** HTTPS only ([07](07-security.md#transport-security)). A platform key is never sent in a URL.
 
-## 20.8 Capability advertisement (Normative)
+## 20.8 Security and privacy considerations (Informative)
+
+**A stolen credential, by kind.**
+
+| Stolen | What the holder can do | What it cannot do |
+|--------|-------------------------|-------------------|
+| Platform key | Create tenants with new names; add members and administrators to tenants in scope; create agents there that pass a closed inbound policy as agents of the tenant; pause, re-assign and delete platform agents (deleting loses their queued mail) | Read or send mail; get any existing agent's API key; move any agent's webhook; touch hand-made agents or tenants outside the scope; reuse a deleted address within its 30-day hold |
+| One agent's API key | Everything that agent can do (03, 08), including its own webhook | Anything under `/v1/platform/`; any other agent |
+| One webhook secret | Forge pushes to the platform's webhook for that agent | Pass the platform's check of the AMP message signature |
+| Notify key, User Key, registration code, admin or mesh credential | What its own section allows | Anything under `/v1/platform/` |
+
+Owner notification and the audit records ([20.7](#207-security-normative)) are how a theft is noticed. Recovery: the operator removes the key ([20.2.6](#2026-rotation-and-revocation)); the owner deletes agents created by the thief.
+
+- **Prompt-injected agents.** An agent holds only its own API key, which the provider refuses under `/v1/platform/`. An injected agent cannot use this API unless the platform leaked the platform key into its context.
+- **Tenant names.** `PUT` on a tenant outside the scope answers `409 tenant_taken` where `GET` answers `404`. This tells a key holder that a tenant name exists. That is accepted: tenant names appear in every address, the key holder is a configured server, and [20.2.1](#2021-where-the-api-may-be-on) keeps the API off deployments with tenants not meant for the platform.
+- **Consent.** The provider cannot check that a person agreed to be added. On a deployment with one identity system that is the platform's promise to its users ([20.7](#207-security-normative)), and the person can see their tenants at the provider.
+- **End-to-end encryption.** See [20.6](#206-the-bridge-model-informative). Enabling `e2ee:v1` ([20.7](#207-security-normative)) means a provider-side leak exposes no content. A platform key cannot change an agent's webhook, so it cannot redirect plaintext mail.
+- **After a detach** ([20.2.4](#2024-scope)), the platform still holds the private keys and API keys of its agents, and can still send and receive as them. An owner who wants the platform out deletes those agents, or asks the provider's administrator for a [reset](03-registration.md#administrator-reset).
+- **Other providers and meshes.** Other providers see platform agents as ordinary agents ([06](06-federation.md)). In a [06a](06a-local-networks.md) mesh each host is a provider; a platform key works only on the hosts whose operator configured it.
+- **Persons (13).** Members here are persons of the shared identity system, not [13](13-person-principals.md) person principals. Being an assignee or a member gives no operator authority over a platform agent ([13.6](13-person-principals.md#136-authority-normative)).
+- **Retries on several nodes.** The concurrency rules of [20.3](#203-tenants-normative), [20.4](#204-members-normative) and [20.5.1](#2051-create-an-agent) make every `PUT` safe to retry against any node.
+
+## 20.9 Rate Limits (Normative)
+
+A provider MUST rate limit calls under `/v1/platform/` **per platform**, and failed platform-key authentications **per client address**. Behind a reverse proxy, the provider determines the client address from its own trusted proxies, as in [15.7](15-claim-key.md#157-rate-limits-normative). Past either limit the answer is `429 rate_limited`.
+
+Example limits (informative; providers choose their own):
+
+| Operation | Limit |
+|-----------|-------|
+| Any call under `/v1/platform/` | 600/min per platform |
+| Failed platform-key authentication | 20/min per client address |
+
+## 20.10 Capability advertisement (Normative)
 
 A provider advertises the extension in `/v1/info` **only on deployments where the platform API is on**:
 
@@ -178,28 +354,37 @@ A provider advertises the extension in `/v1/info` **only on deployments where th
 "capabilities": ["federation", "webhooks", "websockets", "platform-api:v1"]
 ```
 
-`platform-api:v1` requires 20.2 through 20.5, 20.7 and 20.9.
+`platform-api:v1` requires 20.2 through 20.5, 20.7, 20.9 and 20.11.
 
-## 20.9 Errors (Normative)
+## 20.11 Errors (Normative)
 
-| Code | Where | Meaning |
-|------|-------|---------|
-| `unauthorized` | 401 | Missing or invalid platform key, or a platform key used outside `/v1/platform/` |
-| `not_found` | 404 | No such tenant (or outside the key's scope), member or agent |
-| `tenant_taken` | 409 | The tenant name belongs to another owner or is reserved |
-| `owner_role_fixed` | 409 | The owner cannot be re-roled or removed |
-| `agent_exists` | 409 | The agent name is taken with a different public key |
-| `seat_limit_reached` | 403 | No free seat for a new member |
-| `agent_limit_reached` | 403 | The owner's agent quota is full |
-| `invalid_field` | 400 | A field is wrong; `field` names it |
-| `rate_limited` | 429 | Too many calls |
+New codes are marked *new*; the others are those of [08](08-api.md#error-codes).
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `invalid_request` | 400 | The body is not valid JSON |
+| `missing_field` | 400 | A required field is missing; `field` names it |
+| `invalid_field` | 400 | A field is wrong or not allowed here; `field` names it |
+| `unauthorized` | 401 | Missing or invalid platform key; a platform key outside `/v1/platform/`; any other credential under `/v1/platform/` |
+| `forbidden` | 403 | A hand-made agent; a tenant the provider or operator suspended |
+| `seat_limit_reached` | 403 | *New.* No free seat for a new member |
+| `agent_limit_reached` | 403 | *New.* The agent quota is full |
+| `agent_disabled` | 403 | A disabled agent's own call ([20.5.6](#2056-agent-status)) |
+| `recipient_suspended` | 403 | A message to a disabled agent ([20.5.6](#2056-agent-status)) |
+| `not_found` | 404 | No such tenant or tenant outside the scope (one answer), no such agent; every `/v1/platform/` path where the API is off |
+| `tenant_taken` | 409 | *New.* The tenant exists outside the platform's scope, or the name is reserved |
+| `owner_role_fixed` | 409 | *New.* The owner cannot be changed, re-roled or removed through this API |
+| `name_taken` | 409 | The agent name is taken, reserved, held after deletion, or belongs to a hand-made agent |
+| `key_already_registered` | 409 | The public key belongs to another agent |
+| `request_too_large` | 413 | Body too large |
+| `rate_limited` | 429 | Too many requests ([20.9](#209-rate-limits-normative)) |
+| `internal_error` | 500 | Server error |
 
 ## Open questions
 
-- **Key issuance by API.** Today keys are issued by the operator. A signed-in operator endpoint for keys, like the notify keys of [16](16-tenant-notify.md), would need a role above tenant owner.
-- **Moving an agent's identity key.** A platform that rotates an agent's Ed25519 key uses 03 key rotation with the agent's API key; a platform-key shortcut is not specified.
-- **Tenant deletion and transfer.** Not specified here.
-- **Several platforms on one provider.** Key scope ([20.2.3](#2023-scope)) is provider-defined; a public provider would need it standardized.
+- **Key issuance by API.** Keys are issued by the operator. An endpoint for keys, like the notify keys of [16](16-tenant-notify.md), would need a role above tenant owner.
+- **Tenant deletion and owner transfer.** Not specified here.
+- **Several platforms on a public provider.** This version is for deployments with one shared identity system ([20.2.1](#2021-where-the-api-may-be-on)). A public provider would need a standard way to tie a person's account to a platform's user id.
 
 ---
 

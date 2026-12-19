@@ -146,7 +146,7 @@ Agents across departments communicate securely - sales agents request quotes fro
 | [14 - End-to-End Encryption](spec/14-end-to-end-encryption.md) | Payloads only the recipient can read: HPKE with a separate X25519 key bound to the identity key, providers keep their signature checks, internal mail can stay plaintext (Draft, optional, `e2ee:v1`) |
 | [15 - Claim Key](spec/15-claim-key.md) | Getting an API key without a person handing it over: the agent signs a one-time challenge with its identity key; registration can return no key (optional, `claim-key:v1`) |
 | [16 - Tenant Notification Stream](spec/16-tenant-notify.md) | One stream per tenant for an always-awake gateway: which agent has queued mail, never what the mail is; a notify key that can do nothing else (Draft, optional, `tenant-notify:v1`) |
-| [20 - Platform API](spec/20-platform-api.md) | A product with its own sign-in sets up tenants, members and agents from its server with one platform key; the bridge model keeps every agent key on that server; no mail access (Draft, optional, `platform-api:v1`) |
+| [20 - Platform API](spec/20-platform-api.md) | On a deployment that shares one identity system with a product (a dedicated instance), the product's server sets up tenants, members and agents with a platform key; the key cannot read or redirect mail or get an existing agent's key; the bridge model keeps every agent key on that server (Draft, optional, `platform-api:v1`) |
 | [Appendix A](spec/appendix-a-injection-patterns.md) | Prompt injection patterns (informative) |
 
 ## Related Protocols

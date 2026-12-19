@@ -38,7 +38,6 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | API keys shown only once at registration | [07 - Security](07-security.md#api-key-security) |
 | High | Registration rate-limited (10/min default) | [08 - API](08-api.md#rate-limits) |
 | High | Owner authentication enabled for agent registration | [03 - Registration](03-registration.md#owner-authentication-recommended) |
-| Critical | If `platform-api:v1` is advertised: platform keys stored hashed, accepted only under `/v1/platform/`, no mail or activity access, every call audited without secrets, `/v1/platform/` answers 404 where the API is off | [20 - Platform API](20-platform-api.md#202-platform-keys-normative) |
 | High | Sender verification: `from` field matches authenticated agent | [07 - Security](07-security.md#sender-verification) |
 | Medium | API keys use structured format (`amp_<env>_<type>_<random>`) | [07 - Security](07-security.md#api-key-format) |
 
@@ -128,6 +127,25 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | Revocation closes the key's streams with `4001` at once, within 60 s at most | [16 - Tenant Notify](16-tenant-notify.md#1623-endpoints) |
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
+
+## 14. Platform API (only if `platform-api:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | The API is on only where the provider and the platform share one identity system; elsewhere every `/v1/platform/` path answers `404` and the capability is not listed | [20 - Platform API](20-platform-api.md#2021-where-the-api-may-be-on) |
+| Critical | Platform keys match `amp_(live\|test)_plat_`, have at least 256 random bits, are stored only as a hash, looked up by hash, never logged, never issued by an endpoint a tenant person or agent can call | [20 - Platform API](20-platform-api.md#2022-format-and-storage) |
+| Critical | A platform key is accepted only under `/v1/platform/`; every other credential is refused there with `401` | [20 - Platform API](20-platform-api.md#2023-use) |
+| Critical | A platform key cannot read, send or acknowledge mail, get an API key for an existing agent, or change an agent's webhook after creation | [20 - Platform API](20-platform-api.md#2025-what-a-platform-key-cannot-do) |
+| Critical | A platform key cannot modify, disable or delete hand-made agents (`403`), or re-register any existing name (`409 name_taken`) | [20 - Platform API](20-platform-api.md#2055-hand-made-agents) |
+| Critical | Scope belongs to the platform; a tenant outside it answers like a missing tenant; `PUT` on it answers `409 tenant_taken` and never enters the scope | [20 - Platform API](20-platform-api.md#2024-scope) |
+| High | A removed platform key is refused on every node within 60 s | [20 - Platform API](20-platform-api.md#2026-rotation-and-revocation) |
+| High | Every answer with `api_key` or `webhook_secret` carries `Cache-Control: no-store`; a platform-supplied webhook secret is at least 43 characters | [20 - Platform API](20-platform-api.md#2051-create-an-agent) |
+| High | Webhook URLs checked against SSRF rules at creation and at every delivery | [05 - Routing](05-routing.md#ssrf-prevention) |
+| High | A deleted agent's address is held 30 days; its API keys and sockets end at once | [20 - Platform API](20-platform-api.md#2054-delete) |
+| High | Removing a member clears `for_user_id` on their platform agents | [20 - Platform API](20-platform-api.md#204-members-normative) |
+| High | Every platform call audited with platform and key identifiers, without secrets; the tenant owner can read the records for their tenant | [20 - Platform API](20-platform-api.md#207-security-normative) |
+| Medium | Calls rate limited per platform; failed authentications per client address | [20 - Platform API](20-platform-api.md#209-rate-limits-normative) |
+| Medium | Tenant owner notified when a platform key creates or deletes an agent or adds an administrator | [20 - Platform API](20-platform-api.md#207-security-normative) |
 
 ---
 
