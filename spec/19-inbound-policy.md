@@ -39,7 +39,7 @@ The **tenant rule** is the `inbound` setting together with 19.2 and 19.3.1 to 19
 
 A tenant without stored values MUST behave as `"anyone"` and `discoverable: true`. A provider MAY store stricter values when it creates a tenant (for example for a family plan, or for tenants made through [20 - Platform API](20-platform-api.md)). After that, a provider MUST change the values of an existing tenant only through a request that [19.5](#195-settings-endpoint-normative) allows.
 
-A change applies to messages and resolutions that arrive after it. Messages already accepted are not recalled.
+A change applies to new messages and resolutions, and to every later delivery attempt of a message already accepted ([19.3.7](#1937-accepted-messages)).
 
 ### 19.1.1 Approved list entries
 
@@ -168,6 +168,17 @@ A sending provider that advertises `inbound-policy:v1`, and receives `sender_not
 - MUST NOT retry the message.
 
 A sending provider that does not advertise `inbound-policy:v1` SHOULD do the same. A `5xx` answer is not a refusal; the sending provider MAY retry it.
+
+### 19.3.7 Accepted messages
+
+A message can be accepted and delivered later: webhook or WebSocket retries, relay queue pickup and forwarding, mesh forwarding ([06a](06a-local-networks.md#cross-host-message-flow)), and federated forwarding ([06](06-federation.md#forward-endpoint)). The provider of the recipient MUST apply the tenant rule again on **every delivery attempt** of an accepted message, against the rule in force at that attempt. A message accepted before a policy change is checked against the new rule at its next attempt.
+
+If the rule now refuses the sender, the provider MUST NOT deliver the message, MUST remove it from the recipient's queue, and MUST NOT send a `message.delivered` receipt. The sender then sees:
+
+- `failed` with `error: "sender_not_accepted"`, when the tenant is discoverable;
+- `failed` with `error: "recipient_not_found"`, when the recipient is hidden from that sender ([19.4](#194-hidden-addresses-normative)), exactly as for an address that stopped existing.
+
+The sender sees this in message status where its provider advertises [`message-status:v1`](21-message-status.md), and in the federation deliver answer where the refusal happens at a federated attempt ([19.3.6](#1936-sending-providers)). A failed policy read at an attempt fails closed as in [19.3.4](#1934-order-of-checks): the message is not delivered at that attempt and stays queued for a later one.
 
 ## 19.4 Hidden addresses (Normative)
 
@@ -302,7 +313,7 @@ Route, deliver and resolve keep their limits from [08](08-api.md#rate-limits) an
 - **Prompt-injected agent.** It cannot open its inbox, because its own key cannot add counting contacts. Where a provider uses the reply rule of [19.3.3](#1933-replies-and-provider-notices), an injected agent that writes to an attacker lets the attacker's replies in. That is why the rule is off unless the provider enables it, can be turned off by the tenant, and is limited in time.
 - **Stolen administrator credential or platform key.** It can open the tenant. Change logs and the owner notice of [19.5](#195-settings-endpoint-normative) let the tenant notice. A platform key reaches only tenants in its scope ([20](20-platform-api.md)).
 - **Another provider forging senders.** A provider can write any `from` under its own domains, but 19.3.2 stops it from matching an entry outside them. A provider entry trusts that provider's whole namespace.
-- **Several API nodes.** Settings reach every node within 60 seconds. During that time a node can still use the old values.
+- **Several API nodes.** Settings reach every node within 60 seconds. During that time a node can still use the old values. Queued messages are checked again at each delivery attempt ([19.3.7](#1937-accepted-messages)), so a tightened policy also stops mail accepted earlier.
 - **Suspended, removed or deleted principals.** A suspended recipient of a hidden tenant looks unknown to refused senders, because the tenant rule runs first. A deleted tenant or recipient is unknown. A removed member's agents become outsiders ([19.2](#192-who-is-in-the-tenant-normative)).
 - **Key rotation.** Entries name addresses, so rotation needs no change to the list. TOFU pinning ([07](07-security.md#identity-conflict-detection)) still applies to the keys behind them.
 - **Lost answers and retries.** A sending client that repeats a refused send with the same `idempotency_key` gets the same refusal. A sending provider does not retry `sender_not_accepted` or `recipient_not_found`, but can retry a `5xx`.

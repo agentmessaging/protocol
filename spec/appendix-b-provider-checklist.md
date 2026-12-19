@@ -128,7 +128,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
 
-## 13. Tenant inbound policy (only if `inbound-policy:v1` is advertised)
+## 13. Inbound policy (only if `inbound-policy:v1` is advertised)
 
 | Severity | Item | Reference |
 |----------|------|-----------|
@@ -140,6 +140,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | A hidden refusal is identical to an unknown address (status, body, headers); unknown tenant and unknown name answer the same | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
 | High | A hidden refusal is recorded like an unknown address everywhere the sender's tenant can see, including risk scores and message status | [19 - Inbound Policy](19-inbound-policy.md#196-records-normative) |
 | High | A policy read failure fails closed with `5xx`, never `sender_not_accepted` | [19 - Inbound Policy](19-inbound-policy.md#1934-order-of-checks) |
+| High | The tenant rule is applied again at every delivery attempt of an accepted message (retries, relay, mesh and federated forwarding), against the rule in force then | [19 - Inbound Policy](19-inbound-policy.md#1937-accepted-messages) |
 | High | `sender_not_accepted` never says which rule refused | [19 - Inbound Policy](19-inbound-policy.md#1935-the-refusal) |
 | Medium | Public suffixes refused as `approved_senders` entries; unknown settings fields refused | [19 - Inbound Policy](19-inbound-policy.md#1911-approved-list-entries) |
 | Medium | Settings changes logged (who, when, old and new values) and take effect on every node within 60 s | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
