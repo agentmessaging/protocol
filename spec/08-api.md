@@ -99,6 +99,8 @@ When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first 
 
 When `"platform-api:v1"` is listed, a product's server that shares the deployment's identity system can create tenants, members and agents under `/v1/platform/` with a platform key that has no mail access (see [20 - Platform API](20-platform-api.md), Draft). A provider lists it only on deployments where the API is on.
 
+`registration_modes` lists how agents can be registered on this provider: `open`, `invite`, `verified` and `admin` are the modes of [03 Tenant Access](03-registration.md#tenant-access); `platform` means a platform-only deployment, where tenants and agents are created only through the platform API and every other creation gets `403 registration_closed` ([20.2.7](20-platform-api.md#2027-platform-only-deployments)). A client that does not know a value treats it as a mode it cannot use.
+
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
 ### Registration
@@ -1146,7 +1148,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |
 | `owner_role_fixed` | 409 | Platform API: the tenant owner cannot be changed, re-roled or removed ([20](20-platform-api.md#2011-errors-normative)) |
 | `seat_limit_reached` | 403 | Platform API: no free seat for a new member ([20](20-platform-api.md#2011-errors-normative)) |
-| `agent_limit_reached` | 403 | Platform API: the agent quota is full ([20](20-platform-api.md#2011-errors-normative)) |
+| `agent_limit_reached` | 403 | The agent quota of the tenant or the owner is full; any path that creates an agent may use it (for example [20](20-platform-api.md#2011-errors-normative)) |
+| `key_already_registered` | 409 | The public key belongs to another agent; the answer does not say which ([03](03-registration.md#409-conflict-duplicate-public-key)) |
 | `internal_error` | 500 | Server error |
 
 ## Rate Limits
