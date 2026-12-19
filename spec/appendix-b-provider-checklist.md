@@ -38,6 +38,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | API keys shown only once at registration | [07 - Security](07-security.md#api-key-security) |
 | High | Registration rate-limited (10/min default) | [08 - API](08-api.md#rate-limits) |
 | High | Owner authentication enabled for agent registration | [03 - Registration](03-registration.md#owner-authentication-recommended) |
+| Critical | If `platform-api:v1` is advertised: platform keys stored hashed, accepted only under `/v1/platform/`, no mail or activity access, every call audited without secrets, `/v1/platform/` answers 404 where the API is off | [20 - Platform API](20-platform-api.md#202-platform-keys-normative) |
 | High | Sender verification: `from` field matches authenticated agent | [07 - Security](07-security.md#sender-verification) |
 | Medium | API keys use structured format (`amp_<env>_<type>_<random>`) | [07 - Security](07-security.md#api-key-format) |
 
