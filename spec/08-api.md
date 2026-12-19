@@ -97,7 +97,7 @@ When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see 
 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
 
-When `"message-status:v1"` is listed, a sending agent can ask `GET /v1/messages/{id}/status` for a message it sent: `queued`, `quarantined`, `delivered` with `basis`, `expired`, `failed` with `error`, or `unknown` (see [21 - Message Status](21-message-status.md), Draft).
+When `"message-status:v1"` is listed, the sending agent (by `agent_id`) can ask `GET /v1/messages/{id}/status` for a message it sent: `quarantined`, `queued`, `delivered` with `basis`, `expired`, `failed` with `error`, or `unknown` (see [21 - Message Status](21-message-status.md), Draft). It does not require `notify:v1`.
 
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
@@ -1142,6 +1142,11 @@ The server MUST close the connection if no valid `auth` message is received with
 | `limit_reached` | 409 | The tenant has the maximum number of notify keys ([16](16-tenant-notify.md#169-errors-normative)) |
 | `already_authenticated` | — | WebSocket `error`: a second `auth` or `notify.auth` on a notify stream ([16](16-tenant-notify.md#163-opening-the-stream-normative)) |
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
+| `method_not_allowed` | 405 | The endpoint does not accept this HTTP method; the answer carries `Allow` ([21](21-message-status.md#2113-errors-normative)) |
+| `delivery_failed` | — | Message status `error` only: the provider stopped trying to deliver or forward, or a remote provider or host refused with a code this provider does not pass on ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `message_rejected` | — | Message status `error` only: a reviewer rejected the quarantined message; no detection details ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `recipient_queue_full` | — | Message status `error` only: the recipient's relay queue was full when the copy had to be queued ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `message_removed` | — | Message status `error` only: an administrator removed the waiting copy ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `internal_error` | 500 | Server error |
 
 ## Rate Limits
@@ -1156,6 +1161,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `notify.auth` (WebSocket) | 10/min per client address (example, [16.6](16-tenant-notify.md#166-rate-limits-normative)) |
 | `POST /v1/tenants/{tenant}/notify-keys` | 10/min per caller (example) |
 | `GET`, `DELETE /v1/tenants/{tenant}/notify-keys` | 30/min per caller (example) |
+| `GET /v1/messages/{id}/status` | 60/min per agent (example, [21.9](21-message-status.md#219-rate-limits-normative)) |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |
