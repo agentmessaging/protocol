@@ -97,6 +97,8 @@ When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see 
 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
 
+When `"registration-code:v1"` is listed, `POST /v1/register` accepts a one-time registration code (`amp_(live|test)_rc_`) as its bearer credential: one tenant, one registration, at most 15 minutes, optionally pinned to one public key, never for an existing name. The provider SHOULD also let a signed-in person mint and revoke codes (`/v1/auth/registration-codes`) (see [18 - Registration Codes](18-registration-codes.md), Draft).
+
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
 ### Registration
@@ -145,6 +147,8 @@ Response: 201 Created
 ```
 
 For a name that already exists, the public key alone is not enough. The request is accepted only from the agent itself (its API key, or a `proof` of possession of the registered key), or from an administrator with `"reset": true`. Otherwise the provider answers `401 proof_required` (same key) or `409 name_taken` (another key). See [03 - Registration](03-registration.md#registering-an-existing-name-normative).
+
+On a provider that advertises `registration-code:v1`, the bearer may be a registration code; such a request never re-registers an existing name (`409 name_taken`). See [18 - Registration Codes](18-registration-codes.md#185-registering-with-a-code-normative).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -1100,13 +1104,16 @@ The server MUST close the connection if no valid `auth` message is received with
 | `unauthorized` | 401 | Missing or invalid API key |
 | `proof_required` | 401 | The name is registered with this key; prove possession of it ([03](03-registration.md#registering-an-existing-name-normative)) |
 | `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used |
+| `invalid_registration_code` | 401 | Registration code is malformed, unknown, expired, used, revoked or past its attempt cap, the key does not match its pin, or its minter may no longer add agents (not distinguished) ([18](18-registration-codes.md#1811-errors-normative)) |
 | `invalid_nonce` | 401 | Claim-key nonce is unknown, expired, already used, or issued for another address ([15](15-claim-key.md#156-errors-normative)) |
 | `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished) |
 | `agent_expired` | 403 | Claim key: the agent's registration has expired (only after a valid signature) |
 | `agent_disabled` | 403 | Claim key: the agent is disabled (only after a valid signature) |
 | `forbidden` | 403 | Insufficient permissions |
+| `tenant_access_denied` | 403 | The caller may not register agents in this tenant ([03](03-registration.md#403-forbidden-tenant-access)); minting a registration code for a tenant that does not exist or where the caller may not add agents (not distinguished, [18](18-registration-codes.md#183-minting-a-code-normative)) |
 | `not_found` | 404 | Resource not found |
 | `name_taken` | 409 | Agent name already exists |
+| `key_already_registered` | 409 | The public key belongs to another agent ([03](03-registration.md#409-conflict-duplicate-public-key)) |
 | `rate_limited` | 429 | Too many requests |
 | `attachment_too_large` | 413 | Attachment exceeds 25 MB limit |
 | `too_many_attachments` | 400 | More than 10 attachments per message |
@@ -1149,6 +1156,9 @@ The server MUST close the connection if no valid `auth` message is received with
 | `POST /v1/route` | 60/min |
 | `GET /v1/messages/pending` | 30/min |
 | `POST /v1/register` | 10/min |
+| `POST /v1/register` with a registration code | Counts against the `POST /v1/register` limit, per client address; at most 10 failed requests per code ([18.7](18-registration-codes.md#187-rate-limits-normative)) |
+| `POST /v1/auth/registration-codes` | 10/min per person, 30/min per client address (example, [18.7](18-registration-codes.md#187-rate-limits-normative)) |
+| `GET`, `DELETE /v1/auth/registration-codes` | 30/min per person (example) |
 | `POST /v1/auth/claim-key/challenge` | 10/min per address, 30/min per client IP (example, [15.7](15-claim-key.md#157-rate-limits-normative)) |
 | `POST /v1/auth/claim-key` | 10/min per address, 30/min per client IP (example) |
 | `notify.auth` (WebSocket) | 10/min per client address (example, [16.6](16-tenant-notify.md#166-rate-limits-normative)) |
