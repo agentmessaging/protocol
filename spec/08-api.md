@@ -1148,8 +1148,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |
 | `owner_role_fixed` | 409 | Platform API: the tenant owner cannot be changed, re-roled or removed ([20](20-platform-api.md#2011-errors-normative)) |
 | `seat_limit_reached` | 403 | Platform API: no free seat for a new member ([20](20-platform-api.md#2011-errors-normative)) |
-| `agent_limit_reached` | 403 | The agent quota of the tenant or the owner is full; any path that creates an agent may use it (for example [20](20-platform-api.md#2011-errors-normative)) |
-| `key_already_registered` | 409 | The public key belongs to another agent; the answer does not say which ([03](03-registration.md#409-conflict-duplicate-public-key)) |
+| `agent_limit_reached` | 403 | The agent quota for the owner or tenant is full (any path that creates an agent, for example [20](20-platform-api.md#2011-errors-normative)) |
 | `internal_error` | 500 | Server error |
 
 ## Rate Limits

@@ -389,7 +389,7 @@ A provider advertises the extension in `/v1/info` **only on deployments where th
 
 ## 20.11 Errors (Normative)
 
-New codes are marked *new*; the others are those of [08](08-api.md#error-codes).
+New codes are marked *new*; the others are those of [08](08-api.md#error-codes) (`key_already_registered` is defined in [03](03-registration.md#409-conflict-duplicate-public-key)).
 
 | Code | HTTP | Meaning |
 |------|------|---------|
@@ -399,7 +399,7 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes).
 | `unauthorized` | 401 | Missing or invalid platform key; a platform key outside `/v1/platform/`; any other credential under `/v1/platform/` |
 | `forbidden` | 403 | A hand-made agent; a person the platform did not add, or whom the owner made an administrator; clearing a disable set by the owner or the assignee; a tenant the provider or operator suspended |
 | `seat_limit_reached` | 403 | *New.* No free seat for a new member |
-| `agent_limit_reached` | 403 | *New.* The agent quota is full |
+| `agent_limit_reached` | 403 | *New.* The agent quota for the owner or tenant is full |
 | `agent_disabled` | 403 | A disabled agent's own call ([20.5.6](#2056-agent-status)) |
 | `recipient_suspended` | 403 | A message to a disabled agent ([20.5.6](#2056-agent-status)) |
 | `not_found` | 404 | No such tenant or tenant outside the scope (one answer), no such agent; every `/v1/platform/` path where the API is off |
