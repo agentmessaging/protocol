@@ -146,7 +146,7 @@ Response: 201 Created
 }
 ```
 
-For a name that already exists, the public key alone is not enough. The request is accepted only from the agent itself (its API key, or a `proof` of possession of the registered key), or from an administrator with `"reset": true`. Otherwise the provider answers `401 proof_required` (same key) or `409 name_taken` (another key). See [03 - Registration](03-registration.md#registering-an-existing-name-normative).
+For a name that already exists, the public key alone is not enough. The request is accepted only from the agent itself (its API key, or a `proof` of possession of the registered key), or from an administrator with `"reset": true`. Otherwise the provider answers `401 proof_required` (same key) or `409 name_taken` (another key) (a provider that advertises `inbound-policy:v1` may answer `403 tenant_access_denied` first, [19.4](19-inbound-policy.md#194-hidden-addresses-normative)). See [03 - Registration](03-registration.md#registering-an-existing-name-normative).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -1101,7 +1101,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_field` | 400 | Field validation failed |
 | `unauthorized` | 401 | Missing or invalid API key |
 | `proof_required` | 401 | The name is registered with this key; prove possession of it ([03](03-registration.md#registering-an-existing-name-normative)) |
-| `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used |
+| `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used; with `registration-code:v1` or `inbound-policy:v1`, also a proof for a name that does not exist ([19.4](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `invalid_nonce` | 401 | Claim-key nonce is unknown, expired, already used, or issued for another address ([15](15-claim-key.md#156-errors-normative)) |
 | `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished) |
 | `agent_expired` | 403 | Claim key: the agent's registration has expired (only after a valid signature) |

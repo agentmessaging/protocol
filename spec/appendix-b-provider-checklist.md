@@ -146,11 +146,11 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | `sender_not_accepted` never says which rule refused | [19 - Inbound Policy](19-inbound-policy.md#1935-the-refusal) |
 | High | `approved_senders` matching uses only DNS or HTTPS well-known discovery for the provider key, never the registry, a stale cache or `.local` | [19 - Inbound Policy](19-inbound-policy.md#1932-federated-and-mesh-senders) |
 | High | Roles are granted explicitly; holding a User Key or owning agents is not a role; no advertising without recorded roles | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
+| High | Registration: a caller without tenant access gets `403 tenant_access_denied` whatever the name (the agent itself and the provider administrator excepted); a proof is checked before any other name or key check with exactly one signature verification (random dummy key when there is no match), so a failed proof and a proof for a missing name get the same `401 invalid_proof` in the same time; registration rate limited per client address | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
 | Medium | Visible refusals do not count as `blocked` in the sender's risk score | [19 - Inbound Policy](19-inbound-policy.md#196-records-normative) |
 | Medium | Public suffixes refused as `approved_senders` entries; unknown settings fields refused | [19 - Inbound Policy](19-inbound-policy.md#1911-approved-list-entries) |
 | Medium | Settings changes logged (who, when, old and new values) and take effect on every node within 60 s | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
 | Medium | Settings endpoint rate limited per caller | [19 - Inbound Policy](19-inbound-policy.md#1910-rate-limits-normative) |
-| Medium | Registration: a caller without tenant access gets `403 tenant_access_denied` whatever the name (the agent itself and the provider administrator excepted); a failed proof and a proof for a missing name get the same `401 invalid_proof`; registration rate limited per client address | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
 
 ---
 
