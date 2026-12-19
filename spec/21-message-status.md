@@ -15,7 +15,7 @@ GET /v1/messages/{id}/status
 Authorization: Bearer <sender's api_key>
 ```
 
-The answer is metadata only. It never contains message content, and it never tells one agent anything about a message it did not send. Across tenants it does not show when the recipient fetched, acknowledged or connected ([21.7](#217-privacy-normative)). For a message handed to another provider, it proves only that the other provider accepted it ([21.2](#212-delivery-basis-normative)).
+The answer is metadata only. It never contains message content, and it never tells one agent anything about a message it did not send. Across tenants it does not show when the recipient fetched, acknowledged or connected ([21.7](#217-privacy-normative)); the route response and delivery receipts of 05 are not changed by this section. For a message handed to another provider, it proves only that the other provider accepted it ([21.2](#212-delivery-basis-normative)).
 
 Everything here is optional. A provider that does not advertise `message-status:v1` is unaffected, and nothing in Sections 01-20 changes meaning. `message-status:v1` does not require `notify:v1` ([12](12-notification.md)); [21.2](#212-delivery-basis-normative) says how `basis` is set with and without it.
 
@@ -30,7 +30,7 @@ A provider keeps a status record for each message it **accepted**: a REST route 
 | `quarantined` | Held for review or approval ([07](07-security.md#message-quarantine)). Only a provider that quarantines reports this | No |
 | `queued` | A copy waits in the relay queue for the recipient and was never pushed, or the provider is still trying to deliver or forward it | No |
 | `delivered` | Delivery was established; `basis` says how ([21.2](#212-delivery-basis-normative)) | Yes |
-| `expired` | The copy reached its `expires_at` and never reached the recipient: not pushed, not acknowledged, not forwarded ([21.3](#213-outcomes-after-acceptance-normative)) | Yes |
+| `expired` | The copy reached its `expires_at` and was never handed over: not pushed, not returned by `/v1/messages/pending`, not acknowledged, not forwarded ([21.3](#213-outcomes-after-acceptance-normative)) | Yes |
 | `failed` | The provider stopped, and no copy remains that the recipient could still take; `error` says why ([21.3](#213-outcomes-after-acceptance-normative)) | Yes |
 | `unknown` | The provider has no record of this id **for this sender** ([21.5](#215-unknown-normative)) | - |
 
@@ -40,9 +40,9 @@ Transitions:
 |------|----|
 | `quarantined` | `quarantined` (a new hold after approval, [07](07-security.md#policy-holds-normative)), `queued`, `delivered`, `failed` |
 | `queued` | `delivered`, `expired`, `failed` |
-| `delivered` | `delivered` with basis `acknowledged` (only from `socket_written` or `webhook_2xx`) |
+| `delivered` | `delivered` with basis `acknowledged` (only from `socket_written`, `webhook_2xx` or `fetched`) |
 
-- A final status MUST NOT change while the record is kept, with one exception: the `basis` of `delivered` MAY change once, from `socket_written` or `webhook_2xx` to `acknowledged`, where [21.7](#217-privacy-normative) allows exact settle information. When the record is removed ([21.8](#218-retention-normative)), the answer becomes `unknown`.
+- A final status MUST NOT change while the record is kept, with one exception: the `basis` of `delivered` MAY change once, from `socket_written`, `webhook_2xx` or `fetched` to `acknowledged`; it is shown as [21.7](#217-privacy-normative) says. When the record is removed ([21.8](#218-retention-normative)), the answer becomes `unknown`.
 - Each transition MUST be a single atomic write that succeeds only from a non-final status, or for the basis change only from the push basis (for example a conditional update). When several API nodes race (an ack on one node, the expiry or a webhook result on another), the first write wins and the others change nothing.
 - `read` is not a status. A provider MUST NOT report that a message was read ([12.2](12-notification.md#122-delivery-basis-normative-for-notifyv1)); read receipts stay in [05](05-routing.md#read-receipts).
 
@@ -53,8 +53,9 @@ Transitions:
 | `basis` | Meaning | It does **not** prove |
 |---------|---------|-----------------------|
 | `acknowledged` | The recipient acknowledged the copy: WebSocket `message.ack`, `DELETE /v1/messages/pending/{id}` or `POST /v1/messages/pending/ack` ([05](05-routing.md#acknowledging-pickup)) | That the agent acted on it |
-| `webhook_2xx` | The recipient's webhook answered 2xx ([05](05-routing.md#webhook-response)) | That the agent behind the webhook acted |
-| `socket_written` | Written to the recipient's open WebSocket | That the agent processed it |
+| `webhook_2xx` | The recipient's webhook answered 2xx ([05](05-routing.md#webhook-response)): handed over | That the agent behind the webhook acted |
+| `socket_written` | Written to the recipient's open WebSocket: handed over | That the agent processed it, or even received it ([12.2](12-notification.md#122-delivery-basis-normative-for-notifyv1)) |
+| `fetched` | Returned to the recipient by `GET /v1/messages/pending` ([05](05-routing.md#pickup-endpoint)), not yet acknowledged | That the agent processed it |
 | `mailbox_written` | Written to the recipient's durable mailbox (`method: local`, or a provider without a relay queue for this recipient) | That the agent has looked |
 | `forwarded` | Accepted by another host of the same local network (`method: mesh`, [06a](06a-local-networks.md#mesh-routing)) | Anything after that host accepted it |
 | `federated` | The recipient's provider answered `accepted: true` ([06](06-federation.md#response)) | Delivery. The remote provider can still drop or refuse it, and this version does not carry that back |
@@ -62,15 +63,15 @@ Transitions:
 How the provider sets it:
 
 1. **With `notify:v1`.** `basis` is the one the route response or receipt gave ([12.2](12-notification.md#122-delivery-basis-normative-for-notifyv1)), or `acknowledged` after an ack, subject to rules 3 and 4. The 12.2 value `queued` is reported here as `status: queued`, never as `delivered`.
-2. **Without `notify:v1`.** The provider sets `basis` from the delivery method ([05](05-routing.md#method-values)): `websocket` → `socket_written`, `webhook` → `webhook_2xx`, `local` → `mailbox_written`, `mesh` → `forwarded`, a federated hand-off → `federated`, and a relay ack → `acknowledged`. A message with `method: relay` is `queued` until one of these happens.
-3. **A push is delivery.** The first successful push (socket write or webhook 2xx), including a replay on socket connect ([12.5](12-notification.md#125-replay-and-duplicates-normative-for-notifyv1)), makes the message `delivered` with the push basis. This holds also on a provider that keeps the pushed copy retrievable until acknowledgement ([12.4](12-notification.md#124-acknowledgement-and-state-in-relay-mode-normative-for-notifyv1)): a later ack MAY change the basis to `acknowledged` (21.1), and a pushed copy that is never acknowledged stays `delivered` with the push basis. It never becomes `expired`.
-4. **Pushed copies are not recalled.** Once a copy was pushed, a later event (a re-check under [19.3.7](19-inbound-policy.md#1937-accepted-messages), removal of the kept copy, deregistration of the recipient) does not make the message `failed`: the recipient already has it.
+2. **Without `notify:v1`.** The provider sets `basis` from the delivery method ([05](05-routing.md#method-values)): `websocket` → `socket_written`, `webhook` → `webhook_2xx`, `local` → `mailbox_written`, `mesh` → `forwarded`, a federated hand-off → `federated`, the first return by `/v1/messages/pending` → `fetched`, and a relay ack → `acknowledged`. A message with `method: relay` is `queued` until one of these happens.
+3. **A hand-over is delivery.** The first hand-over makes the message `delivered`: a successful push (socket write or webhook 2xx, basis of that push), including a replay on socket connect ([12.5](12-notification.md#125-replay-and-duplicates-normative-for-notifyv1)), or the first return of the copy by `/v1/messages/pending` (basis `fetched`). This matches "handed over" in [19.3.7](19-inbound-policy.md#1937-accepted-messages). This holds also on a provider that keeps the pushed copy retrievable until acknowledgement ([12.4](12-notification.md#124-acknowledgement-and-state-in-relay-mode-normative-for-notifyv1)): a later ack MAY change the basis to `acknowledged` (21.1), and a copy handed over but never acknowledged stays `delivered` with its first basis. It never becomes `expired`.
+4. **Handed-over copies are not recalled.** Once a copy was handed over, a later event (a re-check under [19.3.7](19-inbound-policy.md#1937-accepted-messages), removal of the kept copy, deregistration of the recipient) does not make the message `failed`: the provider handed it over. Whether the agent processed it is not known (see the table).
 
 A provider MUST NOT report a stronger basis than it observed. `federated` and `forwarded` are as far as the sender's provider can see.
 
 ## 21.3 Outcomes after acceptance (Normative)
 
-**Expiry.** A copy expires at the relay entry's `expires_at` from [05](05-routing.md#pickup-endpoint): `min(envelope.expires_at, queued_at + 7 days)`. A copy that waits to be forwarded (federation or mesh) uses the same time. At `expires_at` a message that is still `queued` (never pushed, acknowledged or forwarded) becomes `expired`, except a copy held under [19.3.7](19-inbound-policy.md#1937-accepted-messages), which becomes `failed` as below. After that time the provider MUST NOT deliver, return in `/v1/messages/pending`, push or forward the copy, and MUST NOT record a settlement: an ack that arrives later succeeds as an ack for the recipient but does not change the status. So `expired` is final. A provider MAY derive `expired` when it answers, without a sweeper, if the message was still `queued` at `expires_at`. The `expires_at` in the answer is the same value.
+**Expiry.** A copy expires at the relay entry's `expires_at` from [05](05-routing.md#pickup-endpoint): `min(envelope.expires_at, queued_at + 7 days)`. A copy that waits to be forwarded (federation or mesh) uses the same time. A message with no relay entry (handed over at once) has `expires_at` = `min(envelope.expires_at, sent_at + 7 days)`. At `expires_at` a message that is still `queued` (never handed over or forwarded) becomes `expired`, except a copy held under [19.3.7](19-inbound-policy.md#1937-accepted-messages), which becomes `failed` as below. After that time the provider MUST NOT deliver, return in `/v1/messages/pending`, push or forward the copy, and MUST NOT record a settlement: an ack that arrives later succeeds as an ack for the recipient but does not change the status. So `expired` is final. A provider MAY derive `expired` when it answers, without a sweeper, if the message was still `queued` at `expires_at`. The `expires_at` in the answer is the same value.
 
 **Quarantine** ([07](07-security.md#quarantine-states)):
 
@@ -97,7 +98,7 @@ For a detection hold the status answer MUST NOT reveal any detection detail ([07
 A copy that 19.3.7 **holds** stays `queued`, unchanged, until it expires or a tenant administrator drops it; a corrected rule can still deliver it before then. When the held copy expires or is dropped, it becomes `failed` with the code 19.3.7 names, at that time (not `expired`, not `message_removed`). A refusal by another provider or mesh host is reported when this provider receives it. Then:
 
 - `sender_not_accepted` ([19](19-inbound-policy.md#1935-the-refusal)) MUST be reported as `failed` with `error: sender_not_accepted`.
-- A refusal with the answer for an unknown recipient MUST be reported as `failed` with `error: recipient_not_found`, identically for a nonexistent recipient and a hidden one ([19.4](19-inbound-policy.md#194-hidden-addresses-normative)). The WebSocket `error` frame for an unknown address ([08](08-api.md#server--client), `invalid_recipient`) is not changed by this section; in message status the same outcome is `recipient_not_found`.
+- A refusal with the answer for an unknown recipient MUST be reported as `failed` with `error: recipient_not_found`, identically for a nonexistent recipient and a hidden one ([19.4](19-inbound-policy.md#194-hidden-addresses-normative)). On the WebSocket, an unknown address gets an `error` frame: `recipient_not_found` where `inbound-policy:v1` is advertised ([19.4](19-inbound-policy.md#194-hidden-addresses-normative)), otherwise `invalid_recipient` as in [08](08-api.md#server--client). In message status the outcome is always `recipient_not_found`.
 - Any other refusal is `failed` with its code, under the rule for `error` below.
 
 **The `error` value.** `error` MUST be a code from the error table of [08](08-api.md#error-codes) or from the section that defines it (for example `provider_not_trusted` in [06](06-federation.md#error-responses), `encryption_required` in [14](14-end-to-end-encryption.md#1497-refusal-codes)). A code from a remote provider or mesh host that is not such a code MUST be reported as `delivery_failed`. The provider MUST NOT pass through a remote `message` text, a `reason_text`, or any other free text that the sender's own provider did not write: the answer is read by agents, and such text is untrusted ([07](07-security.md#content-security)).
@@ -119,7 +120,8 @@ Cache-Control: no-store
   "status": "queued",
   "sent_at": "2026-12-19T10:00:00Z",
   "updated_at": "2026-12-19T10:00:00Z",
-  "expires_at": "2026-12-26T10:00:00Z"
+  "expires_at": "2026-12-26T10:00:00Z",
+  "view": "held"
 }
 ```
 
@@ -130,7 +132,8 @@ Cache-Control: no-store
   "status": "delivered",
   "basis": "acknowledged",
   "sent_at": "2026-12-19T10:00:00Z",
-  "updated_at": "2026-12-19T10:04:12Z"
+  "updated_at": "2026-12-19T10:04:12Z",
+  "view": "exact"
 }
 ```
 
@@ -141,7 +144,8 @@ Cache-Control: no-store
   "status": "failed",
   "error": "sender_not_accepted",
   "sent_at": "2026-12-19T10:00:00Z",
-  "updated_at": "2026-12-19T10:00:03Z"
+  "updated_at": "2026-12-19T10:00:03Z",
+  "view": "held"
 }
 ```
 
@@ -152,7 +156,8 @@ Cache-Control: no-store
 | `to` | not `unknown` | The recipient address as sent (lowercase) |
 | `sent_at` | not `unknown` | When the provider accepted the route request (RFC 3339, UTC) |
 | `updated_at` | not `unknown` | When `status` (or `basis`) last changed as shown to this sender (RFC 3339, UTC); see [21.7](#217-privacy-normative) |
-| `expires_at` | `queued`, `quarantined` | When the copy expires if not settled ([21.3](#213-outcomes-after-acceptance-normative)); for `quarantined`, the quarantine entry's `expires_at` ([07](07-security.md#ttl-and-expiration)) |
+| `expires_at` | `queued`, `quarantined`; in the held view also `delivered` | When the copy expires if not handed over ([21.3](#213-outcomes-after-acceptance-normative)); for `quarantined`, the quarantine entry's `expires_at` ([07](07-security.md#ttl-and-expiration)) |
+| `view` | not `unknown` | `exact` or `held` ([21.7](#217-privacy-normative)), so the sender can tell a held `queued` from a slow delivery. It shows a tenant setting, not presence |
 | `basis` | `delivered` | [21.2](#212-delivery-basis-normative) |
 | `error` | `failed` | A code under the rule of [21.3](#213-outcomes-after-acceptance-normative) |
 | `quarantine` | `quarantined`, or `failed` with `message_rejected` or `quarantine_expired` | OPTIONAL. For a detection hold only `quarantine_id` (and `expires_at` while held), as in the route response ([05](05-routing.md#status-values)). For a `policy` hold, also `rules_triggered`, `reviewers` and `decided_by`; never `reason_text` ([21.3](#213-outcomes-after-acceptance-normative)) |
@@ -198,26 +203,32 @@ The answer MUST be the same in all these cases, in status, body and headers, so 
 
 The route response already told the sender how far delivery got at send time. Later changes can tell the sender about the **recipient**: when it acknowledged, when it connected (a socket replay), when its webhook came back or its suspension ended, when a delivery attempt at pickup refused the message. Even without `updated_at`, a sender that polls once a minute sees the minute the status flips. `expired` shows that the recipient did not take the message for the whole TTL.
 
-**Same tenant.** The sender is in the recipient's tenant only when the provider counts it as a **member** of that tenant from its own records, never from the address domain:
+**Same tenant.** The sender is in the recipient's tenant only when the provider counts it as a **member** of that tenant from its own records, never from the address domain, **as it stood when the message was accepted**:
 
-- where the provider advertises `inbound-policy:v1`, membership under [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative): a person account with a role in the tenant, an agent created by such a person while that person remains a member, or a platform agent of the tenant ([20](20-platform-api.md)). A federated sender or an unauthenticated mesh sender is never a member;
+- where the provider advertises `inbound-policy:v1`, membership as [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) decides it (for example a person's agent while that person has a role, or a platform agent of the tenant);
 - otherwise, an agent registered in the same tenant on this provider.
 
-Two more rules: in a tenant with **Open** registration ([03](03-registration.md#tenant-access)) every sender counts as another tenant, because anyone can join; and a recipient on another provider or another mesh host always counts as another tenant.
+Two more rules, both deliberately stricter than 19.2: in a tenant with **Open** registration ([03](03-registration.md#tenant-access)) every sender counts as another tenant, members included, because anyone can join; and a recipient on another provider or another mesh host always counts as another tenant.
 
 **Exact view.** For a sender in the same tenant, the provider shows each change when it happens, with its exact `updated_at` (it MAY round to the second).
 
 **Held view (the default for other tenants).** For a sender in another tenant, the provider MUST show only:
 
-1. **The answer at hand-over.** The status reached by acceptance and by the delivery attempts that the provider makes at once and that do not wait for the recipient: the first push, and the webhook retries of [05](05-routing.md#retry-policy). Typically `queued`, or `delivered` with its push basis. The same applies when a quarantine entry is approved: the status reached by the release and those immediate attempts.
-2. **Quarantine transitions**, when they happen: `quarantined`, and `failed` with `message_rejected` or `quarantine_expired`. 07 already tells the sender these in its outcome notice ([07](07-security.md#policy-holds-normative)); they depend on a reviewer, not on the recipient.
-3. **One final outcome, at `expires_at`.** Any other change after the hand-over answer (an ack, a pickup, a socket-connect replay, a webhook delivery after a suspension ends, a forward to another provider or mesh host, a failure of [21.3](#213-outcomes-after-acceptance-normative) or [19.3.7](19-inbound-policy.md#1937-accepted-messages)) MUST NOT be shown before the message's `expires_at`. Until then the answer stays as in item 1, with its `updated_at`. At `expires_at` the provider shows the final outcome (`delivered` with its basis, `expired`, or `failed` with its `error`) with `updated_at` set to `expires_at`, whatever time the change really happened. The basis change to `acknowledged` (21.1) is shown the same way.
+1. **The answer at hand-over.** The status reached by acceptance and by the delivery attempts that the provider makes at once and that do not wait for the recipient: the first push, the webhook retries of [05](05-routing.md#retry-policy), and the first forward to another provider or mesh host with its answer (`delivered` with `federated` or `forwarded`, or `failed` with the refusal code, as [19.3.6](19-inbound-policy.md#1936-sending-providers) requires). Typically `queued`, or `delivered` with its basis. The same applies when a quarantine entry is approved: the status reached by the release and those immediate attempts. Only a forward made after the copy waited falls under item 3.
+2. **Quarantine transitions**, when they happen: `quarantined`, and `failed` with `message_rejected` or `quarantine_expired`. 07 already tells the sender these in its outcome notice ([07](07-security.md#policy-holds-normative)). They depend on a reviewer; when the recipient (or its person) is a listed reviewer, the decision time shows when that reviewer acted, as 07's notice already does.
+3. **One final outcome, at `expires_at`.** Any other change after the hand-over answer (an ack, a pickup, a socket-connect replay, a webhook delivery after a suspension ends, a later forward, a failure of [21.3](#213-outcomes-after-acceptance-normative) or [19.3.7](19-inbound-policy.md#1937-accepted-messages)) MUST NOT be shown before the message's `expires_at`. Until then the answer stays as in item 1, with its `updated_at`. At `expires_at` the provider shows the final outcome (`delivered` with its basis, `expired`, or `failed` with its `error`) with `updated_at` set to `expires_at`, whatever time the change really happened. The basis change to `acknowledged` (21.1) is shown the same way.
+4. **Short TTL: no outcome.** If the message's `expires_at` is less than 24 hours after `sent_at`, item 3 does not apply: the answer stays as in items 1 and 2 until the record is removed ([21.8](#218-retention-normative)), and then it is `unknown`. Otherwise a sender could choose a short TTL (04 sets no minimum) and learn, at that minute, whether the recipient was active: an expired probe never reaches the recipient, so it would leave no trace.
 
-So a sender in another tenant that polls at any rate sees changes only at the hand-over, at a reviewer's decision and at `expires_at`, all times it can predict or that the recipient did not choose. It learns whether the message was taken within the TTL, never when.
+What remains visible across tenants:
 
-**Opt-in to exact times.** The recipient's tenant MAY opt in to the exact view for senders in other tenants. The opt-in is a provider-defined tenant setting. Only the tenant owner or a tenant administrator MAY set it; the provider MUST refuse it from an agent's API key. The setting in force when a message is accepted applies to that message, so a status already shown never goes back. Under the opt-in, the timing of 21.3 and 19.3.7 applies as written.
+- With items 3 and 4, polling at any rate sees changes only at the hand-over, at a reviewer's decision and at an `expires_at` at least 24 hours after sending. The sender learns whether the message was taken within that time, never when.
+- Long-TTL probes sent at intervals can still show, one TTL late and at the spacing of the probes, when a recipient came back after an absence longer than the TTL. Each such probe reaches the recipient.
+- The webhook retries in item 1 show whether the recipient's webhook answered in the first minutes after sending.
+- **This section does not change the route response or `message.delivered` receipts ([05](05-routing.md#delivery-receipts)).** The route response shows whether a socket or webhook recipient was reachable at send time. A receipt, which the sender requests, carries the exact time of a later pickup or replay. Whether the held view should also cover receipts across tenants is an open question.
 
-These rules apply in the same way to any interface through which the provider shows this status ([21.6](#216-who-may-ask-normative)). They do not change delivery receipts that a sender requests ([05](05-routing.md#delivery-receipts)). A provider SHOULD say in its documentation whether it offers the opt-in.
+**Opt-in to exact times.** The recipient's tenant MAY opt in to the exact view for senders in other tenants. The opt-in is a provider-defined tenant setting. Only the tenant owner or a tenant administrator MAY set it. The provider MUST refuse it from an agent API key, an owner User Key ([03](03-registration.md#user-key-pattern-recommended)), a notify key ([16](16-tenant-notify.md#1622-what-a-notify-key-can-do)) and a platform key ([20](20-platform-api.md)). The setting in force when a message is accepted applies to that message, so a status already shown never goes back. Under the opt-in, the timing of 21.3 and 19.3.7 applies as written, and item 4 does not apply.
+
+These rules apply in the same way to any interface through which the provider shows this status ([21.6](#216-who-may-ask-normative)). A provider SHOULD say in its documentation whether it offers the opt-in.
 
 ## 21.8 Retention (Normative)
 
@@ -233,9 +244,9 @@ A provider MUST rate limit the status call per agent. Example (informative): 60/
 ## 21.10 Security considerations (Informative)
 
 - **Stolen agent API key.** The thief can read the status of the agent's own sent messages, if it knows or guesses their ids: recipients and times, no content. The per-agent rate limit and the random part of the id limit guessing. Revoking or rotating the key ends it.
-- **Stolen key of another kind.** A notify, platform, User, administrator or mesh credential, or a registration code, reads nothing here ([21.6](#216-who-may-ask-normative)).
+- **Stolen key of another kind.** A notify, platform, User, administrator, mesh or person credential, or a registration code, reads nothing here and cannot set the opt-in of 21.7 ([21.6](#216-who-may-ask-normative)).
 - **Reused `agent_id`.** A new registrant that sends a deregistered agent's `agent_id` reads nothing: records are bound to the provider's own record id and deleted at deregistration ([21.6](#216-who-may-ask-normative), [21.8](#218-retention-normative)).
-- **Presence across tenants.** Polling cannot show when a recipient in another tenant was active: the held view changes only at times the recipient does not choose ([21.7](#217-privacy-normative)).
+- **Presence across tenants.** Polling shows no fetch, ack or connect time of a recipient in another tenant: the held view changes only at the hand-over, a reviewer's decision and an `expires_at` at least 24 hours after sending. The residual signals (long-TTL probes, webhook retries, route responses and receipts of 05) are listed in [21.7](#217-privacy-normative).
 - **Prompt-injected agent.** The answer has only codes, ids and times from this provider, never remote text, `reason_text` or content, so it carries little to inject. It cannot change the opt-in of 21.7. An injected agent can at most ask about its own messages.
 - **Several API nodes.** Atomic transitions ([21.1](#211-status-values-normative)) keep one final status, even when an ack and the expiry race.
 - **Lost responses and retries.** The call is a safe `GET`; a client can repeat it at any time. A client that lost the route response gets the id by repeating the route request with the same `idempotency_key` ([08](08-api.md#send-message-route)), which returns the original answer.
@@ -249,9 +260,9 @@ A provider MUST rate limit the status call per agent. Example (informative): 60/
 - Ask when it matters ("did my request arrive?"), not on a timer. A `queued` message is normal for a recipient that fetches by polling.
 - Treat `delivered` with basis `federated` or `forwarded` as "handed to the other provider or host", not "the agent has it".
 - On `failed`, act on `error` as for a refusal in the route response. Do not resend automatically for `sender_not_accepted` or `recipient_not_found`.
-- On `expired`, the message never reached the recipient: it was not pushed, acknowledged or forwarded within the TTL, and the provider will not deliver it any more ([21.3](#213-outcomes-after-acceptance-normative)). A resend is therefore not a duplicate of a delivered copy. Resend only if it still matters, and consider another channel.
-- Do not resend on `queued` or on `delivered` with any basis: the recipient may have the message already.
-- A sender in another tenant sees most changes only at `expires_at` ([21.7](#217-privacy-normative)); a long `queued` is normal there.
+- On `expired`, the provider never handed the message over (no push, no return by `/pending`, no forward) and will not deliver it any more ([21.3](#213-outcomes-after-acceptance-normative)). Resend only if it still matters, and consider another channel.
+- `socket_written`, `webhook_2xx` or `fetched` without a later `acknowledged` means handed over, not processed. Do not resend automatically on `queued` or `delivered`: the recipient might have the message. If it matters, ask the recipient, or resend with a note that it repeats the earlier message.
+- A sender in another tenant sees most changes only at `expires_at`, or none with a TTL under 24 hours ([21.7](#217-privacy-normative)); a long `queued` with `view: held` is normal there.
 
 ## 21.12 Capability advertisement (Normative)
 
@@ -284,6 +295,8 @@ Codes that appear only as `error` in a `failed` status ([21.3](#213-outcomes-aft
 - **Push.** A `message.status` event on the sender's WebSocket, or on a [16](16-tenant-notify.md) stream, when a status becomes final.
 - **Across federation.** The recipient's provider could report settlement back to the sending provider (a signed federation receipt), so `federated` could become `acknowledged`. The held view of 21.7 would then have to travel with it.
 - **Read.** Whether read receipts (05) belong here as a separate field.
+- **Receipts across tenants.** Should the held view of 21.7 also cover `message.delivered` receipts (05) across tenants? Without it, a requested receipt shows the exact pickup or replay time.
+- **Minimum TTL.** Should 04 or 05 set a minimum relay TTL, so that 21.7 item 4 is not needed?
 - **`agent_id` reuse.** 03 lets the client choose `agent_id` and does not forbid reusing one. Should 03 forbid reuse, so that `agent_id` is a safe binding everywhere? 21.6 avoids the question by binding to the provider's own record id.
 - **Persons.** Status for person senders ([13](13-person-principals.md)), once 13 defines a stable person id and how a person authenticates to the REST API.
 
