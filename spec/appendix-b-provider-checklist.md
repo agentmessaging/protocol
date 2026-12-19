@@ -39,6 +39,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | Registration rate-limited (10/min default) | [08 - API](08-api.md#rate-limits) |
 | High | Owner authentication enabled for agent registration | [03 - Registration](03-registration.md#owner-authentication-recommended) |
 | High | Sender verification: `from` field matches authenticated agent | [07 - Security](07-security.md#sender-verification) |
+| High | If `inbound-policy:v1` is advertised: the tenant rule runs on route, federated delivery and resolve, before the agent's own state; "same tenant" comes from provider records, never the address; a hidden refusal is identical to an unknown address; a policy read failure fails closed | [19 - Tenant Inbound Policy](19-inbound-policy.md#193-enforcement-normative) |
 | Medium | API keys use structured format (`amp_<env>_<type>_<random>`) | [07 - Security](07-security.md#api-key-format) |
 
 ## 4. Content Security

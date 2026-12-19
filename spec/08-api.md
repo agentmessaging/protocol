@@ -97,6 +97,8 @@ When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see 
 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
 
+When `"inbound-policy:v1"` is listed, the provider applies a tenant-wide inbound rule (`inbound`, `approved_senders`, `discoverable`) on local route, federated delivery and resolution, refuses with `sender_not_accepted` or, for a hidden tenant, exactly as for an unknown address, and serves `PATCH /v1/tenants/{tenant}/settings` (see [19 - Tenant Inbound Policy](19-inbound-policy.md), Draft).
+
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
 ### Registration
