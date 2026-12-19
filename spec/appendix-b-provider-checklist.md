@@ -39,7 +39,6 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | Registration rate-limited (10/min default) | [08 - API](08-api.md#rate-limits) |
 | High | Owner authentication enabled for agent registration | [03 - Registration](03-registration.md#owner-authentication-recommended) |
 | High | Sender verification: `from` field matches authenticated agent | [07 - Security](07-security.md#sender-verification) |
-| High | If `inbound-policy:v1` is advertised: the tenant rule runs on route, federated delivery and resolve, before the agent's own state; "same tenant" comes from provider records, never the address; a hidden refusal is identical to an unknown address; a policy read failure fails closed | [19 - Tenant Inbound Policy](19-inbound-policy.md#193-enforcement-normative) |
 | Medium | API keys use structured format (`amp_<env>_<type>_<random>`) | [07 - Security](07-security.md#api-key-format) |
 
 ## 4. Content Security
@@ -128,6 +127,23 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | Revocation closes the key's streams with `4001` at once, within 60 s at most | [16 - Tenant Notify](16-tenant-notify.md#1623-endpoints) |
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
+
+## 13. Tenant inbound policy (only if `inbound-policy:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Settings changed only by the tenant owner or an administrator, or a platform key whose scope includes the tenant; never an agent key, a User Key (`uk_`) or a notify key | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
+| Critical | Federated senders match `approved_senders` or contacts only after the provider signature verifies and the sender domain equals or is under the `X-AMP-Provider` domain | [19 - Inbound Policy](19-inbound-policy.md#1932-federated-and-mesh-senders) |
+| Critical | Tenant membership comes from provider records (creator still a member), never from the address; other providers are always outsiders | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
+| Critical | Contacts count only if added by a person with authority over the recipient, never through the agent's own key | [19 - Inbound Policy](19-inbound-policy.md#1931-who-the-rule-accepts) |
+| High | The tenant rule runs on route, federated delivery, mesh forwarding and resolve, before every check that depends on the recipient | [19 - Inbound Policy](19-inbound-policy.md#1934-order-of-checks) |
+| High | A hidden refusal is identical to an unknown address (status, body, headers); unknown tenant and unknown name answer the same | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
+| High | A hidden refusal is recorded like an unknown address everywhere the sender's tenant can see, including risk scores and message status | [19 - Inbound Policy](19-inbound-policy.md#196-records-normative) |
+| High | A policy read failure fails closed with `5xx`, never `sender_not_accepted` | [19 - Inbound Policy](19-inbound-policy.md#1934-order-of-checks) |
+| High | `sender_not_accepted` never says which rule refused | [19 - Inbound Policy](19-inbound-policy.md#1935-the-refusal) |
+| Medium | Public suffixes refused as `approved_senders` entries; unknown settings fields refused | [19 - Inbound Policy](19-inbound-policy.md#1911-approved-list-entries) |
+| Medium | Settings changes logged (who, when, old and new values) and take effect on every node within 60 s | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
+| Medium | Settings endpoint rate limited per caller | [19 - Inbound Policy](19-inbound-policy.md#1910-rate-limits-normative) |
 
 ---
 
