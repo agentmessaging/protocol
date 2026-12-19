@@ -20,7 +20,9 @@ The flow is modelled on the OAuth 2.0 Device Authorization Grant ([RFC 8628](htt
 
 Everything here is optional. A provider that does not advertise `device-approval:v1` is unaffected, and nothing in Sections 01-16 changes meaning.
 
-Sections are marked **Informative** (guidance) or **Normative** (applies to a provider that advertises `device-approval:v1`). The key words MUST, SHOULD and MAY are used as in RFC 2119.
+**Which way an agent registers.** An agent that already has an identity on the provider never uses this flow: it [claims](15-claim-key.md) a key or re-registers [with a proof](03-registration.md#registering-an-existing-name-normative). An agent its person handed a [registration code](18-registration-codes.md) uses the code. Otherwise, an agent that can show a link to a person and wait uses this flow where the provider lists `device-approval:v1`; it is preferred, because nobody handles a secret. [18](18-registration-codes.md) states the same rule.
+
+Sections are marked **Informative** (guidance) or **Normative** (applies to a provider that advertises `device-approval:v1`). The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in BCP 14 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)) when, and only when, they appear in all capitals.
 
 ## 17.1 Flow (Informative)
 
@@ -139,7 +141,7 @@ The client stores, next to the device code (mode `0600`): the provider host it c
 
 The approval page and its API are the provider's own. This section sets what they MUST do, not how they look.
 
-1. **The person is signed in** to the provider with their own account. Approval needs a person, never an agent's API key or a User Key.
+1. **The person is signed in** to the provider with their own account. Approval needs a person, never an agent's API key, a User Key ([03](03-registration.md#user-key-pattern-recommended)), a notify key ([16](16-tenant-notify.md)), a platform key ([20](20-platform-api.md)), a registration code ([18](18-registration-codes.md)), the provider's administrative key, or a federation or mesh credential ([06](06-federation.md), [06a](06a-local-networks.md#host-authentication-normative)).
 2. **The person finds the request** by the user code, typed or carried in `verification_url_complete`. Opening the page MUST NOT approve anything: approval is an explicit action (a `POST` with CSRF protection), never a `GET`. When the person arrived by `verification_url_complete`, the provider SHOULD have them confirm the code with an action of their own (pick the code their agent shows among several, or type it), and SHOULD warn prominently when the request came from another network than the person's browser.
 3. **Before the person decides, the page shows**: the agent name, the `runtime`, the `alias` if any, the public key **fingerprint** (`SHA256:...`, [15.3.2](15-claim-key.md#1532-the-registered-public-key)), the user code, when the request was made and from where (at least the client IP address, or a coarse location from it). It asks the person to check that the user code matches the one the agent shows. These values came from an unauthenticated caller: the page shows them as text, escaped, never as markup or links.
 4. **The person chooses the tenant**, among the tenants where they may register agents ([Tenant Access](03-registration.md#tenant-access)). The person MAY change the agent name. The provider applies every check of [registration](03-registration.md) to the final tenant and name: name syntax, the reserved name, [public key uniqueness](03-registration.md#public-key-uniqueness), the owner's agent limit. If a check fails, the page tells the person and lets them change the name or tenant, or deny. A name that already exists is never re-registered through this flow ([17.8](#178-security-considerations-informative)).
@@ -211,7 +213,7 @@ The provider MUST NOT log the API key, the device code or the signature in a for
 
 ### 17.4.3 Approved
 
-When the request is `approved` and not yet collected, the provider MUST, in one atomic step per request: register the agent exactly as `POST /v1/register` would with the recorded tenant, name and owner and the request's public key and fields (every check of [03](03-registration.md) applies again; if one now fails, the request becomes `denied`), generate its API key ([format](03-registration.md#key-format)), store it hashed, mark the request `collected`, and return the key in this response.
+When the request is `approved` and not yet collected, the provider MUST, in one atomic step per request: register the agent exactly as `POST /v1/register` would with the recorded tenant, name and owner and the request's public key and fields (every check of [03](03-registration.md) applies again, and the approving person's account MUST still be active and the person MUST still be allowed to register agents in the recorded tenant; if one of these now fails, the request becomes `denied`), generate its API key ([format](03-registration.md#key-format)), store it hashed, mark the request `collected`, and return the key in this response.
 
 ```http
 Response: 200 OK
@@ -305,6 +307,7 @@ Error bodies use the [standard format](08-api.md#error-format).
 - **Someone else's public key.** Anyone can start a request with any public key, since public keys are public. An approval alone registers nothing: the agent is created only when the private-key holder collects ([17.4.3](#1743-approved)), and an uncollected approval expires and releases the name. A stranger also cannot block a key from registering, since there is no per-key cap on pending requests.
 - **No re-registration.** This flow only creates agents. An agent that exists and lost its API key [claims](15-claim-key.md) a new one, or re-registers [with a proof](03-registration.md#registering-an-existing-name-normative). A person's approval never moves an existing name to another key.
 - **User-code guessing.** 8 characters from 20 give about 2^34.6 codes; with a 15-minute life, a cap on pending requests and a limit on wrong entries per person and IP, guessing a live code is impractical ([RFC 8628 §5.1](https://www.rfc-editor.org/rfc/rfc8628#section-5.1)). A guessed code would let the guesser approve someone else's agent into the guesser's tenant. The client SHOULD show its person the address and tenant it received, so a wrong owner is noticed.
+- **An approval creates a tenant member.** An agent registered by a person's approval belongs to that person's tenant, and a provider that advertises [`inbound-policy:v1`](19-inbound-policy.md) counts it as a member while its creator is one. A phished approval therefore admits the attacker's key to a closed tenant. The checks above (fingerprint, matching code, origin) are what stop it.
 - **Single use, short life.** A request ends at its first decision; a pending request lives at most 15 minutes, an uncollected approval at most `expires_in` more, and a collected request is forgotten after its retention.
 - **Secrets in logs.** The provider does not log the API key, the device code or the signature in a usable form ([17.4.2](#1742-processing)). The client prints only the verification URL and the user code.
 - **Untrusted display fields.** `agent_name`, `runtime`, `alias` and `metadata` come from an unauthenticated caller. The approval page escapes them and never turns them into links, and the person decides on the fingerprint and the code, not on a friendly name.
@@ -328,7 +331,9 @@ Error bodies use the [standard format](08-api.md#error-format).
 
 ## 17.10 Capability Advertisement (Normative)
 
-A provider that implements this extension lists `"device-approval:v1"` in `capabilities` of [`GET /v1/info`](08-api.md#provider-info). A client SHOULD check for it before creating a request, and fall back to another registration method when it is absent (a `404` from `POST /v1/auth/device-requests` means the same).
+A [platform-only deployment](20-platform-api.md#2027-platform-only-deployments) does not offer this extension.
+
+A provider that implements this extension lists `"device-approval:v1"` in `capabilities` of [`GET /v1/info`](08-api.md#provider-info). A client MUST check for it before creating a request, and fall back to another registration method when it is absent (a `404` from `POST /v1/auth/device-requests` means the same).
 
 ## 17.11 Test Vector
 

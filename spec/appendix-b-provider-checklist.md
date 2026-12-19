@@ -138,6 +138,8 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | Approval needs a signed-in person and an explicit `POST` with CSRF protection; opening the link approves nothing | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
 | High | The approval page shows agent name, runtime, key fingerprint, user code and request origin, escaped | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
 | High | Device codes stored only as a hash, never in a URL; requests live at most 15 minutes | [17 - Device Approval](17-device-approval.md#172-create-a-device-request-normative) |
+| High | At collect, the approving person's account is still active and may still register agents in the tenant; otherwise the request becomes `denied` | [17 - Device Approval](17-device-approval.md#1743-approved) |
+| High | No credential other than a signed-in person's session approves: not an agent, User, notify, platform, administrative, federation or mesh key, nor a registration code | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
 | High | The flow never re-registers an existing name | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
 | Medium | Wrong user-code entries limited per person and IP; pending requests capped per IP, never per public key | [17 - Device Approval](17-device-approval.md#176-rate-limits-normative) |
 
