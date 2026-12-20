@@ -177,7 +177,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | `sender_not_accepted` never says which rule refused | [19 - Inbound Policy](19-inbound-policy.md#1935-the-refusal) |
 | High | `approved_senders` matching uses only DNS or HTTPS well-known discovery for the provider key, never the registry, a stale cache or `.local` | [19 - Inbound Policy](19-inbound-policy.md#1932-federated-and-mesh-senders) |
 | High | Roles are granted explicitly; holding a User Key or owning agents is not a role; no advertising without recorded roles | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
-| High | Registration: a caller without tenant access gets `403 tenant_access_denied` whatever the name (the agent itself and the provider administrator excepted); a proof is checked before any other name or key check with exactly one signature verification (random dummy key when there is no match), so a failed proof and a proof for a missing name get the same `401 invalid_proof` in the same time; registration rate limited per client address | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
+| High | Registration: a caller without tenant access gets `403 tenant_access_denied` whatever the name (the agent itself and the provider operator excepted); a proof is checked before any other name or key check with exactly one signature verification (random dummy key when there is no match), so a failed proof and a proof for a missing name get the same `401 invalid_proof` in the same time; registration rate limited per client address | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
 | Medium | Visible refusals do not count as `blocked` in the sender's risk score | [19 - Inbound Policy](19-inbound-policy.md#196-records-normative) |
 | Medium | Public suffixes refused as `approved_senders` entries; unknown settings fields refused | [19 - Inbound Policy](19-inbound-policy.md#1911-approved-list-entries) |
 | Medium | Settings changes logged (who, when, old and new values) and take effect on every node within 60 s | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
@@ -196,7 +196,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | A platform key cannot read, send or acknowledge mail, get an API key for an existing agent, or change an agent's webhook after creation | [20 - Platform API](20-platform-api.md#2025-what-a-platform-key-cannot-do) |
 | Critical | A platform key cannot modify, disable or delete hand-made agents (`403`), or re-register any existing name (`409 name_taken`) | [20 - Platform API](20-platform-api.md#2055-hand-made-agents) |
 | Critical | Scope belongs to the platform; a tenant outside it answers like a missing tenant; `PUT` on it answers `409 tenant_taken` and never enters the scope | [20 - Platform API](20-platform-api.md#2024-scope) |
-| High | Pauses stack: a pause is cleared only by whoever set it or by the tenant owner; an earlier assignee's pause becomes an owner pause; a platform key or an assignee it appoints cannot lift the owner's pause | [20 - Platform API](20-platform-api.md#2056-agent-status) |
+| High | A platform key can pause its own agents but never resume them or lift a suspension (`403`) | [20 - Platform API](20-platform-api.md#2056-agent-status) |
 | High | A detached tenant or a removed platform is refused on every node within 60 s | [20 - Platform API](20-platform-api.md#2024-scope) |
 | High | A removed platform key is refused on every node within 60 s | [20 - Platform API](20-platform-api.md#2026-rotation-and-revocation) |
 | High | Every answer with `api_key` or `webhook_secret` carries `Cache-Control: no-store`; a platform-supplied webhook secret is at least 43 characters | [20 - Platform API](20-platform-api.md#2051-create-an-agent) |
@@ -225,6 +225,28 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Medium | Processing order: 405, then 401, then 429 with `Retry-After`, then 400; none depends on what exists | [21 - Message Status](21-message-status.md#214-the-answer-normative) |
 | Medium | Every answer carries `Cache-Control: no-store` | [21 - Message Status](21-message-status.md#214-the-answer-normative) |
 | Medium | Status call rate limited per agent | [21 - Message Status](21-message-status.md#219-rate-limits-normative) |
+
+## 16. Agent lifecycle (every provider)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | A proof never creates an agent: a proof for a name that does not exist gets `401 invalid_proof` | [03 - Registration](03-registration.md#registering-an-existing-name-normative) |
+| Critical | Any re-registration, claim, reset or re-pair ends every earlier API key of the agent at once, atomically, and closes its sessions | [22 - Agent Lifecycle](22-agent-lifecycle.md#2261-lost-keys) |
+| Critical | `revoke-key` ends the presented API key only; it never deletes the agent and never revokes the identity key | [03 - Registration](03-registration.md#key-revocation) |
+| Critical | Only the provider suspends and lifts a suspension; the provider operator credential is provider-wide, used only for reset and suspension, never handed to agents, and refused on person endpoints | [22 - Agent Lifecycle](22-agent-lifecycle.md#221-actors-normative) |
+| Critical | Another agent never pauses, moves or deletes an agent; an agent API key manages only its own agent | [22 - Agent Lifecycle](22-agent-lifecycle.md#225-agents-normative) |
+| Critical | Only the agent owner, the workspace owner and admins resume; a platform key and an assignee can pause but not resume | [22 - Agent Lifecycle](22-agent-lifecycle.md#2253-pause-suspend-expire) |
+| Critical | A deleted agent's or workspace's name is held 30 days for everyone, its former owner included (local and mesh providers: 22.9) | [22 - Agent Lifecycle](22-agent-lifecycle.md#2255-delete-and-name-hold) |
+| Critical | Delete ends API keys and sockets within 60 s and removes the agent's mail, contacts, blocks, allowlists and status records; its fingerprint goes on the revocation list | [22 - Agent Lifecycle](22-agent-lifecycle.md#2255-delete-and-name-hold) |
+| Critical | Removing a member, or deleting an account, moves their agents to the workspace owner and ends those agents' API keys at once; the agents stay outsiders for 19.2 until an explicit owner change | [22 - Agent Lifecycle](22-agent-lifecycle.md#removal-effects) |
+| Critical | User Keys are random secrets (not an encoding of the owner id), stored hashed, for one workspace only, replaceable and revocable; they never create a workspace | [03 - Registration](03-registration.md#user-key-format) |
+| Critical | A re-pair is approved only by the agent's owner, shows the old and new fingerprints, replaces the key only at a collect signed with the new key, and keeps the address and `agent_id` | [17 - Device Approval](17-device-approval.md#1712-re-pairing-an-existing-agent-normative) |
+| High | Paused, suspended and expired agents can still delete themselves and rotate or revoke their keys; every other own call gets its state code; senders get `recipient_suspended` on every path, local and federated | [22 - Agent Lifecycle](22-agent-lifecycle.md#2221-agent-states) |
+| High | Mail queued for a paused, suspended or expired agent is kept and delivered after it is back, within its lifetime | [22 - Agent Lifecycle](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active) |
+| High | One owner per workspace; ownership moves only to an existing admin who accepts, in one atomic step; only the owner grants admins and deletes the workspace | [22 - Agent Lifecycle](22-agent-lifecycle.md#223-workspaces-normative) |
+| High | A turned-off workspace refuses every write with `403 tenant_off`, except turning it on and deleting it | [22 - Agent Lifecycle](22-agent-lifecycle.md#2222-workspace-states) |
+| High | Person endpoints refuse every credential handed to agents or services (`401`), answer the same `403` for a missing workspace and one without a role, and log who changed what | [22 - Agent Lifecycle](22-agent-lifecycle.md#228-processing-normative) |
+| High | A deleted address answers `404 recipient_not_found` on resolution, route and federation deliver; nothing is pushed to peers; a re-paired or reset key is a key change that peers confirm by hand | [22 - Agent Lifecycle](22-agent-lifecycle.md#227-what-other-providers-learn-normative) |
 
 ---
 
