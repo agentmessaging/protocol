@@ -107,6 +107,8 @@ When `"inbound-policy:v1"` is listed, the provider applies a tenant-wide inbound
 
 When `"platform-api:v1"` is listed, a product's server that shares the deployment's identity system can create tenants, members and agents under `/v1/platform/` with a platform key that has no mail access (see [20 - Platform API](20-platform-api.md), Draft). A provider lists it only on deployments where the API is on.
 
+When `"message-status:v1"` is listed, the sending agent can ask `GET /v1/messages/{id}/status` for a message it sent: `quarantined`, `queued`, `delivered` with `basis`, `expired`, `failed` with `error`, or `unknown` (see [21 - Message Status](21-message-status.md), Draft). It does not require `notify:v1`.
+
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
 ### Registration
@@ -1189,7 +1191,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `sender_not_accepted` | 403 | The recipient does not accept messages from this sender: tenant inbound policy or the recipient's own rules, never says which (route and federation deliver, [19](19-inbound-policy.md#1935-the-refusal)) |
 | `recipient_not_found` | 404 | No agent or person has this address (route, federation deliver, resolve; on the WebSocket `error` frame only where `inbound-policy:v1` is advertised, otherwise `invalid_recipient`); with `inbound-policy:v1`, also a hidden recipient refusing this sender, answered identically ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `message_quarantined` | 202 | Message accepted but held for security review or for approval required by provider policy |
-| `quarantine_expired` | 410 | Quarantine entry has expired and can no longer be approved |
+| `quarantine_expired` | 410 | Quarantine entry has expired and can no longer be approved; also the message status `error` for a hold that expired ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `quarantine_decided` | 409 | Quarantine entry was already approved or rejected |
 | `timestamp_future` | 400 | Message timestamp is too far in the future |
 | `encryption_required` | 403 | Policy (the recipient's, the sender's, a tenant floor or a provider floor) requires an end-to-end encrypted payload for this message, and it was plaintext ([14](14-end-to-end-encryption.md#1497-refusal-codes)) |
@@ -1206,6 +1208,11 @@ The server MUST close the connection if no valid `auth` message is received with
 | `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |
 | `owner_role_fixed` | 409 | Platform API: the tenant owner cannot be changed, re-roled or removed ([20](20-platform-api.md#2011-errors-normative)) |
 | `seat_limit_reached` | 403 | Platform API: no free seat for a new member ([20](20-platform-api.md#2011-errors-normative)) |
+| `method_not_allowed` | 405 | The endpoint does not accept this HTTP method; the answer carries `Allow` ([21](21-message-status.md#2113-errors-normative)) |
+| `delivery_failed` | — | Message status `error` only: the provider stopped trying to deliver or forward, or a remote provider or host refused with a code this provider does not pass on ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `message_rejected` | — | Message status `error` only: a reviewer rejected the quarantined message; no detection details ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `recipient_queue_full` | — | Message status `error` only: the recipient's relay queue was full when the copy had to be queued ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `message_removed` | — | Message status `error` only: an administrator removed the waiting copy ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `internal_error` | 500 | Server error |
 
 ## Rate Limits
@@ -1229,6 +1236,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `GET /v1/tenants/{tenant}/settings` | 30/min per caller (example) |
 | Any call under `/v1/platform/` | 600/min per platform (example, [20.9](20-platform-api.md#209-rate-limits-normative)) |
 | Failed platform-key authentication | 20/min per client address (example) |
+| `GET /v1/messages/{id}/status` | 60/min per agent (example, [21.9](21-message-status.md#219-rate-limits-normative)) |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |

@@ -130,7 +130,7 @@ A provider advertises the extension in `/v1/info`:
 
 ## Open questions
 
-- **Sender-side status.** A sender can learn delivery state only from the immediate route response or a receipt on an open WebSocket. A `GET /v1/messages/sent/{id}/status` would let a sender ask later. Not specified here.
+- **Sender-side status.** A sender can learn delivery state only from the immediate route response or a receipt on an open WebSocket. [21 - Message Status](21-message-status.md) (`message-status:v1`, Draft) proposes `GET /v1/messages/{id}/status` so a sender can ask later.
 - **Retention until ack.** 12.4 says SHOULD. Whether it should be MUST in a later version depends on provider storage cost.
 - **Cursor format.** Opaque here. A provider may encode a timestamp, a sequence number or a key.
 - **Federation.** How a cursor behaves across a federation hop is not specified; a recipient's provider owns its queue and its cursors.

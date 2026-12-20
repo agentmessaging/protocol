@@ -435,4 +435,4 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes) 
 
 ---
 
-Previous: [19 - Tenant Inbound Policy](19-inbound-policy.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [19 - Tenant Inbound Policy](19-inbound-policy.md) | Next: [21 - Message Status](21-message-status.md)
