@@ -129,4 +129,4 @@ Attempts to split an injection payload across multiple messages so that no singl
 
 ---
 
-Previous: [16 - Tenant Notification Stream](16-tenant-notify.md) | Next: [Appendix B — Provider Deployment Checklist](appendix-b-provider-checklist.md)
+Previous: [17 - Device Approval](17-device-approval.md) | Next: [Appendix B — Provider Deployment Checklist](appendix-b-provider-checklist.md)
