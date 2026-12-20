@@ -167,7 +167,7 @@ Content-Type: application/json
 | Field | Required | Description |
 |-------|----------|-------------|
 | `tenant` | Yes | Organization/host identifier |
-| `name` | Yes | Agent name (1-63 chars, alphanumeric + hyphens) |
+| `name` | Yes | Agent name: the `agent-name` grammar of [02](02-identity.md#address-grammar-abnf), lowercased. A local or mesh provider applies this one rule on every path that names an agent ([22.9](22-agent-lifecycle.md#229-local-and-mesh-providers-normative)) |
 | `public_key` | Yes | PEM-encoded Ed25519 public key |
 | `key_algorithm` | Yes | Must be "Ed25519" |
 | `alias` | No | Human-friendly display name |
