@@ -129,4 +129,4 @@ Attempts to split an injection payload across multiple messages so that no singl
 
 ---
 
-Previous: [17 - Device Approval](17-device-approval.md) | Next: [Appendix B — Provider Deployment Checklist](appendix-b-provider-checklist.md)
+Previous: [18 - Registration Codes](18-registration-codes.md) | Next: [Appendix B — Provider Deployment Checklist](appendix-b-provider-checklist.md)

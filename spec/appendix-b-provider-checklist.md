@@ -128,6 +128,22 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
 
+## 12. Registration codes (only if `registration-code:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Codes match `amp_(live\|test)_rc_` + at least 256 random bits, stored only as a hash, shown once with `Cache-Control: no-store`, never logged or sent to error tracking | [18 - Registration Codes](18-registration-codes.md#183-minting-a-code-normative) |
+| Critical | Registration with a code checks, in order, rate limit, format, code by hash, pin, minter; every failure before the body checks is the same `401 invalid_registration_code` | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
+| Critical | The code is consumed in the same atomic step as the agent creation, in a store all nodes share; a failed request does not consume it | [18 - Registration Codes](18-registration-codes.md#1852-single-use-and-attempts) |
+| Critical | The minter's account and right to add agents to the tenant are checked again when the code is used | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
+| Critical | Only a signed-in person mints; never an agent API key, User Key, notify key, platform key, administrative or mesh credential, or a code | [18 - Registration Codes](18-registration-codes.md#who-may-mint) |
+| Critical | A code is refused everywhere except the `Authorization` header of `POST /v1/register`, and never re-registers an existing name (`409 name_taken`, even with a `proof`) | [18 - Registration Codes](18-registration-codes.md#1854-what-a-code-cannot-do) |
+| High | Codes live at most 15 minutes (valid while now < `expires_at`); a pinned code registers only its pinned Ed25519 key; a code is bound to the tenant id, so a re-created tenant does not accept old codes | [18 - Registration Codes](18-registration-codes.md#1851-processing) |
+| High | Minting answers the same `403 tenant_access_denied` for a missing tenant and a forbidden one | [18 - Registration Codes](18-registration-codes.md#processing) |
+| High | A code ends after at most 10 failed requests; requests with a code count against the `POST /v1/register` limit; minting limited per person and client address | [18 - Registration Codes](18-registration-codes.md#188-rate-limits-normative) |
+| High | A `proof` for a name that does not exist creates nothing (`401 invalid_proof`), so recovery never leaves an agent without an owner | [18 - Registration Codes](18-registration-codes.md#186-proof-requests-without-a-code-normative) |
+| Medium | Minters can revoke unused codes, and are told when a code registers an agent | [18 - Registration Codes](18-registration-codes.md#187-security-normative) |
+
 ## 11. Device approval (only if `device-approval:v1` is advertised)
 
 | Severity | Item | Reference |

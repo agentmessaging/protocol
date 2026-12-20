@@ -357,4 +357,4 @@ A complete request, approval and poll exchange is in `examples/device-approval.j
 
 ---
 
-Previous: [16 - Tenant Notification Stream](16-tenant-notify.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [16 - Tenant Notification Stream](16-tenant-notify.md) | Next: [18 - Registration Codes](18-registration-codes.md)
