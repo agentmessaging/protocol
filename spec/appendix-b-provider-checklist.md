@@ -19,8 +19,11 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | If `claim-key:v1` is advertised: nonce consumed atomically on every claim attempt, signed string rebuilt by the provider, unknown address and wrong key give the same `invalid_signature` | [15 - Claim Key](15-claim-key.md#153-claim-the-key-normative) |
 | High | Revocation entries retained for at least 90 days | [07 - Security](07-security.md#key-revocation) |
 | Medium | Identity conflict detection is implemented (TOFU pins; a cached resolution answer or Agent Card never creates or clears a pin) | [07 - Security](07-security.md#pins-and-caches-normative) |
-| High | Fingerprints are the full `SHA256:` + base64 of SHA-256 (51 characters), compared whole, malformed ones rejected, and shown in full to a person who approves or confirms a key | [02 - Identity](02-identity.md#key-fingerprint-normative) |
-| High | The provider key for a federation trust decision comes only from current DNS TXT or HTTPS well-known discovery, never the central registry or an answer past its TTL; a TXT `pubkey` that does not match fails the lookup; a failed lookup refuses the request | [06 - Federation](06-federation.md#caches-and-trust-normative) |
+| High | Fingerprints are the full `SHA256:` + canonical base64 of SHA-256 (51 characters), compared whole, malformed ones rejected, and shown in full to a person who approves or confirms a key | [02 - Identity](02-identity.md#key-fingerprint-normative) |
+| Critical | The provider key for a federation trust decision comes from a configured fingerprint, or from `https://<domain>/.well-known/agent-messaging.json` of the provider domain itself (`/v1/info` only with a DNSSEC-validated TXT and a well-known `404`); never the central registry, `api.<domain>` or an answer past its TTL (at most 1 hour); a TXT `pubkey` that does not match fails the lookup | [06 - Federation](06-federation.md#caches-and-trust-normative) |
+| High | A lookup that cannot complete answers `503 provider_key_unavailable` with `Retry-After`; only a completed lookup with no verifying key answers `403 signature_invalid`; one fresh re-fetch per domain per minute before refusing | [06 - Federation](06-federation.md#caches-and-trust-normative) |
+| High | `X-AMP-Key-Revoked` is applied only after the provider signature verifies, only to keys used by addresses of that provider's domain, never to keys of hosted agents | [07 - Security](07-security.md#federation-propagation) |
+| High | Resolution honours `Cache-Control: no-cache` (no cached answer), rate-limited per caller and address | [02 - Identity](02-identity.md#address-resolution) |
 
 ## 2. Transport
 

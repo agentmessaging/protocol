@@ -173,7 +173,7 @@ The cost is small, because the binding uses the same publication paths as the id
 
 **Verification.** A party that uses an encryption key MUST:
 
-1. Check that `identity_fingerprint` equals the fingerprint of the identity key it has for that address (a provider: the registered key; a client: its pinned key, pinned as [07 Pins and Caches](07-security.md#pins-and-caches-normative) says, never a cached copy alone).
+1. Check that `identity_fingerprint` equals the fingerprint of the identity key it has for that address (a provider: the registered key of an agent it hosts, otherwise a fresh resolution; a client: its pinned key, pinned as [07 Pins and Caches](07-security.md#pins-and-caches-normative) says, never a cached copy alone).
 2. Verify `signature` with that identity key.
 3. Check that `fingerprint` matches `public_key`.
 4. Check that `expires_at` is in the future and is after `created_at` and at most 180 days after it, that `created_at` is not more than 5 minutes in the future, and that the fingerprint is not on a revocation list it knows ([14.12](#1412-key-lifecycle-rotation-moves-loss-and-revocation-normative)).

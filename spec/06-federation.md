@@ -82,6 +82,8 @@ v=AMP1; endpoint=<url>; pubkey=<fingerprint>; [capabilities=<list>]
 | `pubkey` | Yes | Fingerprint of the provider's public key, in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)) |
 | `capabilities` | No | Comma-separated list of supported features |
 
+Each record names one key. A domain MAY publish several `v=AMP1` records with the same `endpoint`, one per key, while it rotates its key ([Provider Key Rotation](#provider-key-rotation)).
+
 #### Example Records
 
 ```
@@ -110,7 +112,9 @@ Response:
 }
 ```
 
-> **Security Note:** The well-known endpoint relies on TLS for authenticity. Unlike DNS TXT records (Method 1), which include the provider's public key fingerprint directly, the well-known endpoint's authenticity depends solely on the TLS certificate of the hosting domain. Providers SHOULD also publish DNS TXT records as a secondary verification mechanism. Clients SHOULD cross-check the well-known endpoint's `fingerprint` against the DNS TXT record when both are available. They compare the fingerprints in full; if they differ, discovery fails and neither key is used.
+During a key rotation the document MAY also carry `public_keys`, a list of the provider's current public keys (PEM); `public_key` is then one of them ([Provider Key Rotation](#provider-key-rotation)).
+
+> **Security Note:** The well-known endpoint relies on TLS for authenticity. Unlike DNS TXT records (Method 1), which include the provider's public key fingerprint directly, the well-known endpoint's authenticity depends solely on the TLS certificate of the hosting domain. Providers SHOULD also publish DNS TXT records as a secondary verification mechanism. When both exist, a receiver MUST cross-check them as [Caches and Trust](#caches-and-trust-normative) says: the fingerprints are compared in full, and if they differ, the lookup fails and no key is used.
 
 ### Method 3: Central Registry (Bootstrap)
 
@@ -136,27 +140,37 @@ Response:
 3. Central registry (bootstrap)
 4. A cached answer from one of the above, within its TTL ([Caching](#caching))
 
-The central registry and cached answers find an endpoint. They do not supply the key for a trust decision ([Caches and Trust](#caches-and-trust-normative)).
+This order finds an endpoint. The key for a trust decision comes only as [Caches and Trust](#caches-and-trust-normative) says: from the domain's own HTTPS well-known document, never from the central registry or an answer past its TTL.
 
 ### Caching
 
 | Cache Type | TTL |
 |------------|-----|
-| DNS record | Follow DNS TTL (min 5 min) |
+| DNS record | The record's TTL, at least 5 minutes and at most 1 hour |
 | Well-known | 1 hour |
 | Registry | 24 hours |
 
 ### Caches and Trust (Normative)
 
-A provider uses discovery for two things: to find where to send a message (routing), and to get the provider key that decides trust. Trust decisions are: verifying the provider signature of a deliver request ([Provider Authentication](#provider-authentication)), verifying a [provider notice](07-security.md#provider-notices-normative), and matching a federated sender against an inbound policy ([19.3.2](19-inbound-policy.md#1932-federated-and-mesh-senders)).
+A provider uses discovery for two things: to find where to send a message (routing), and to get the provider key that decides trust. Trust decisions are: verifying the provider signature of a deliver request ([Provider Authentication](#provider-authentication)), verifying a [provider notice](07-security.md#provider-notices-normative), and matching a federated sender against an inbound policy ([19.3.2](19-inbound-policy.md#1932-federated-and-mesh-senders)). For routing, a provider MAY use any method above and a cached answer within its TTL. For a trust decision:
 
-- For routing, a provider MAY use any method above and a cached answer within its TTL.
-- For a trust decision, the provider key MUST come from the domain's own discovery (Method 1 or 2), fetched within the TTL of the table above. The key is the `public_key` of the well-known document, or of `/v1/info` at the endpoint that the DNS TXT record names ([08](08-api.md#provider-info)). When a DNS TXT record exists, the fingerprint of that key MUST equal its `pubkey`, compared in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)); otherwise the lookup fails.
-- The key for a trust decision MUST NOT come from the central registry, from an answer past its TTL, or from any other copy kept from an earlier lookup.
-- If no such answer can be had, the lookup fails closed. The receiving provider MUST NOT accept the deliver request, and answers `403 signature_invalid`, as for a signature that does not verify.
-- A `.local` domain never uses discovery ([06a](06a-local-networks.md#the-local-domain)); a mesh host is authenticated by [Host Authentication](06a-local-networks.md#host-authentication-normative).
+1. **Configured key first.** An allowlist entry ([Allowlist Configuration](#allowlist-configuration)) MAY pin one or more provider fingerprints. When it does, only those keys verify that provider, and discovery is not used for its key. This serves private federations (internal DNS, a VPN) that have no public discovery.
+2. **The domain's own HTTPS.** Otherwise the keys are those of `https://<domain>/.well-known/agent-messaging.json` (`public_key`, and `public_keys` when present), where `<domain>` is the provider domain itself (the `X-AMP-Provider` domain). A document on another host, such as `api.<domain>`, is not the domain's own discovery, and there is no fallback to it.
+3. **DNS TXT must agree.** When `_amp._tcp.<domain>` has `v=AMP1` records, a key verifies only if its fingerprint equals one of their `pubkey` values, compared in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)). A key the records do not name does not verify.
+4. **`/v1/info` only with DNSSEC.** `/v1/info` at the endpoint a TXT record names ([08](08-api.md#provider-info)) MAY supply the key only when the domain answers `404` for the well-known document and the TXT answer is DNSSEC-validated. Its key must still match a `pubkey`.
+5. **Only current answers.** Answers are used within the TTL of the table above. The key MUST NOT come from the central registry, from an answer past its TTL, or from any other copy kept from an earlier lookup. A `.local` domain never uses discovery ([06a](06a-local-networks.md#the-local-domain)); a mesh host is authenticated by [Host Authentication](06a-local-networks.md#host-authentication-normative).
+6. **A failure is not an absence.** A DNS timeout or `SERVFAIL`, a well-known `5xx`, a TLS failure or a network error is a lookup failure. Only `NXDOMAIN` or an empty answer means there are no TXT records, and only a `404` means there is no well-known document.
+7. **One fresh retry.** Before it refuses a signature that does not verify with a cached key, the receiver fetches the domain's discovery once more, at most once per domain per minute, and checks again with the result.
 
-The **Registry** trust level ([Trust Model](#trust-model)) uses the registry as a list of allowed providers; the key still comes from the domain's own discovery. What a cached resolution answer or Agent Card may decide about an **agent** key is in [07 Pins and Caches](07-security.md#pins-and-caches-normative).
+**Answers on a deliver request.** If the lookup cannot be completed (item 6), the receiving provider answers `503 provider_key_unavailable` with `Retry-After` and `retry_after` in the body; the sending provider keeps the message and tries again after that time, as for [`recipient_queue_full`](#error-responses), until its lifetime ends. If the lookup completes but no listed key verifies the signature, a fingerprint does not match, or a value is malformed, the receiving provider answers `403 signature_invalid`. Either way it does not accept the request, so the 19.3.2 rule that a sender with a failed lookup matches no entry does not arise for a deliver request. A provider notice whose key lookup fails or does not verify is `untrusted` ([07](07-security.md#provider-notices-normative)).
+
+The **Registry** trust level ([Trust Model](#trust-model)) uses the registry as a list of allowed providers; the key still comes as above. What a cached resolution answer or Agent Card may decide about an **agent** key is in [07 Pins and Caches](07-security.md#pins-and-caches-normative).
+
+### Provider Key Rotation
+
+A provider that changes its key publishes the new key next to the old one: a second `v=AMP1` TXT record and both keys in `public_keys`. Any listed key verifies. It publishes the new key at least 1 hour (the longest TTL above) before it signs with it, and keeps the old key listed for at least 1 hour after its last use. Receivers that hold a configured fingerprint (item 1) change it by hand.
+
+This specification has no way to revoke a provider key. A key removed from discovery stays usable by receivers until their cached answers expire (at most 1 hour); a provider whose key is compromised removes it from discovery at once and tells partners that pin its fingerprint.
 
 ## Federation API
 
@@ -235,7 +249,7 @@ The receiving provider:
 }
 ```
 
-An address whose agent was deleted, also during its 30-day hold, gets the same `recipient_not_found` answer as an address that never existed ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). A suspended recipient gets `recipient_suspended` (403), as on a local route; a paused or expired recipient, or one whose workspace is turned off, accepts the message (`delivered: false`, `method: "relay"`, as for an offline agent), which waits in its queue until it is back or the message expires ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). A full queue gets `503 recipient_queue_full` with `Retry-After` and `retry_after` in the body, as for a [429](#rate-limit-response); the sending provider keeps the message and tries again after that time until its lifetime ends ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). Providers do not push agent deletions, pauses or key changes to each other.
+An address whose agent was deleted, also during its 30-day hold, gets the same `recipient_not_found` answer as an address that never existed ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). A suspended recipient gets `recipient_suspended` (403), as on a local route; a paused or expired recipient, or one whose workspace is turned off, accepts the message (`delivered: false`, `method: "relay"`, as for an offline agent), which waits in its queue until it is back or the message expires ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). A full queue gets `503 recipient_queue_full` with `Retry-After` and `retry_after` in the body, as for a [429](#rate-limit-response); the sending provider keeps the message and tries again after that time until its lifetime ends ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). Providers do not push agent deletions, pauses or key changes to each other; the only exception is the revocation header of [07](07-security.md#federation-propagation), which a receiver applies only within the limits stated there.
 
 A receiving provider that supports end-to-end encryption may also answer `encryption_required`, `encryption_key_invalid` or `recipient_not_internal` ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1497-refusal-codes), Draft). The sender's provider returns the code to the sender.
 
@@ -286,10 +300,15 @@ Providers can configure trust levels:
     "allowed_providers": [
       "crabmail.ai",
       "agents.partner.com"
-    ]
+    ],
+    "provider_keys": {
+      "agents.partner.com": ["SHA256:PKzKOug3i8DiQcGSUPVuwhl8erzQtWv/5MmzSt5WyHo="]
+    }
   }
 }
 ```
+
+`provider_keys` is optional local configuration: it pins the fingerprints that verify a provider, in place of discovery ([Caches and Trust](#caches-and-trust-normative) item 1). The names are illustrative; this is not a wire format.
 
 ## Provider Registration
 

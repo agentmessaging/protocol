@@ -297,7 +297,7 @@ Auth servers MAY use the provider resolution endpoint (`GET /v1/agents/resolve/{
 1. **Store scopes server-side.** Never trust scope claims from the Agent Card or client request alone.
 2. **Validate the proof timestamp strictly.** The 5-minute window is a maximum — implementations MAY use a shorter window.
 3. **Log all token issuance events** including agent address, requested scopes, granted scopes, and client IP for audit purposes.
-4. **Treat a new key as a key change.** When a new Agent Identity document arrives with the same address but a different key, the auth server MUST resolve the address again at its provider before it accepts the new key, and accepts it without a person only with a rotation proof it verifies itself. A re-pair or an administrator reset ([22.6.1](22-agent-lifecycle.md#2261-lost-keys)) changes the key without such a proof. Tokens already issued to the old key stay valid until they expire (`expires_in`).
+4. **Treat a new key as a key change.** When a new Agent Identity document arrives with the same address but a different key, the auth server MUST resolve the address again at its provider, not from a cache (with `Cache-Control: no-cache`, [02](02-identity.md#address-resolution)), before it accepts the new key, and accepts it without a person only with a rotation proof it verifies itself. A re-pair or an administrator reset ([22.6.1](22-agent-lifecycle.md#2261-lost-keys)) changes the key without such a proof. Tokens already issued to the old key stay valid until they expire (`expires_in`).
 
 ### For Agent Implementors
 

@@ -98,7 +98,7 @@ Cache-Control: no-store
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `tenant` | string | Yes | The tenant name, as in the [registration response](03-registration.md#registration-response) |
-| `public_key_fingerprint` | string | No | Pins the code to one Ed25519 key: `SHA256:` + base64 of SHA-256 of the raw 32-byte Ed25519 key, as in [15.3.2](15-claim-key.md#1532-the-registered-public-key) (`^SHA256:[A-Za-z0-9+/]{43}=$`). RECOMMENDED whenever the person knows the agent's key, for example because the agent printed its fingerprint |
+| `public_key_fingerprint` | string | No | Pins the code to one Ed25519 key: `SHA256:` + base64 of SHA-256 of the raw 32-byte Ed25519 key, as in [15.3.2](15-claim-key.md#1532-the-registered-public-key) (`^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$`, [02 Key Fingerprint](02-identity.md#key-fingerprint-normative)). RECOMMENDED whenever the person knows the agent's key, for example because the agent printed its fingerprint |
 
 An unknown field is ignored.
 

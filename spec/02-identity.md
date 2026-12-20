@@ -195,10 +195,12 @@ A fingerprint names one public key. AMP has one fingerprint format, for agent, p
 fingerprint = "SHA256:" + base64(SHA-256(key bytes))
 ```
 
-- **Key bytes.** For an Ed25519 or X25519 key: the raw 32-byte public key, whatever encoding carries it (PEM, base64 or hex, as in [15.3.2](15-claim-key.md#1532-the-registered-public-key)). For RSA or ECDSA: the DER encoding of the SubjectPublicKeyInfo (the bytes inside the PEM).
-- **Length and encoding.** The full 256-bit SHA-256 value, never truncated, in standard base64 with padding ([RFC 4648 §4](https://www.rfc-editor.org/rfc/rfc4648#section-4)). A fingerprint is always 51 characters and matches `^SHA256:[A-Za-z0-9+/]{43}=$`.
+- **Key bytes.** For an Ed25519 or X25519 key: the raw 32-byte public key, whatever encoding carries it (PEM, base64 or hex, as in [15.3.2](15-claim-key.md#1532-the-registered-public-key)). For RSA or ECDSA: the DER encoding of the SubjectPublicKeyInfo (the bytes inside the PEM). An ECDSA key is encoded with a named curve (`namedCurve` parameters) and an uncompressed point (`04 || X || Y`); an RSA key with `rsaEncryption` and NULL parameters. A key in another form is converted to this one before hashing, so one key has one fingerprint.
+- **Length and encoding.** The full 256-bit SHA-256 value, never truncated, in canonical standard base64 with padding ([RFC 4648 §4](https://www.rfc-editor.org/rfc/rfc4648#section-4)): the unused padding bits are zero ([RFC 4648 §3.5](https://www.rfc-editor.org/rfc/rfc4648#section-3.5)). A fingerprint is always 51 characters and matches `^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$`.
 - **Comparing.** Implementations MUST compare the whole string, byte for byte (base64 is case-sensitive), or compare the raw keys. A prefix, a suffix or any shortened form MUST NOT decide that two keys are the same. A fingerprint that does not match the pattern above is malformed and MUST be rejected wherever it is received: an Agent Card, a resolution answer, a DNS TXT `pubkey`, a well-known document, a revocation entry or an `X-AMP-Key-Revoked` header.
 - **Showing to a person.** Wherever a person is asked to compare, approve or confirm a key (a device approval or re-pair, [17](17-device-approval.md#173-approval-normative); a key change or a first-contact check, [07](07-security.md#identity-conflict-detection)), the fingerprint MUST be shown in full. A user interface MAY split it into groups for reading, but MUST NOT leave characters out. A shortened form MAY label a key in a list, but a person MUST NOT be asked to decide on it.
+
+Test vectors for each algorithm are in [`tests/test-vectors.json`](../tests/test-vectors.json) (`key_fingerprint`). The OpenSSH `SHA256:` fingerprint is a different value (unpadded base64 over the SSH key blob) and MUST NOT be used in AMP.
 
 Why the full value: with a shortened fingerprint, an attacker can generate keys until one has a fingerprint that starts and ends like the target's, and a person or a program that compares only those characters accepts it.
 
@@ -467,6 +469,8 @@ To send a message, the sender must resolve the recipient's address:
 2. If cross-provider, discover the provider's endpoint
 3. Query the provider for the recipient's public key
 4. Cache the result (TTL: 1 hour). A cached result is enough to route a message. It never by itself establishes or clears trust in a key ([07 Pins and Caches](07-security.md#pins-and-caches-normative)).
+
+**Fresh resolution.** A client that needs an answer made at that time (to pin a key at first contact or to confirm a key change, [07](07-security.md#pins-and-caches-normative)) sends `Cache-Control: no-cache` with the resolution request. The provider MUST then answer without using a cached result: for a remote address it asks the address's provider again. The provider MAY limit such requests per caller and address (for example one per minute) and answer `429 rate_limited` above the limit.
 
 ### Resolution API
 

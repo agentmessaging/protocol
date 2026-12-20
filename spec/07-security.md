@@ -639,11 +639,14 @@ When an agent communicates with an address for the first time (no pinned key), t
 
 ### Pins and Caches (Normative)
 
-A **pinned key** records a trust decision. A **cached copy** is anything kept from an earlier answer: a resolution result within or past its TTL ([02 Address Resolution](02-identity.md#address-resolution)), a stored Agent Card ([02](02-identity.md#agent-card-portable-identity)), a provider discovery answer ([06 Caches and Trust](06-federation.md#caches-and-trust-normative)). A cached copy MAY be used to route a message and to label an address. It never by itself establishes or clears trust. Only a fresh check against the source, a person's check, or a signed rotation proof does:
+A **pinned key** records a trust decision. A **cached copy** is anything kept from an earlier answer: a resolution result within or past its TTL ([02 Address Resolution](02-identity.md#address-resolution)), a stored Agent Card ([02](02-identity.md#agent-card-portable-identity)), a provider discovery answer ([06 Caches and Trust](06-federation.md#caches-and-trust-normative)). A cached copy MAY be used to route a message and to label an address. It never by itself establishes or clears trust. Only a fresh check against the source, a person's check, or a signed rotation proof does.
 
-1. **Pinning.** At first contact, an agent pins a key only from a resolution it makes at that time at the address's provider, not served from a cache, or from a key a person checked out of band (an Agent Card the person imports, or a fingerprint the person compares in full). An Agent Card that came in a message or from a cache does not create a pin.
-2. **Detecting a change.** When a cached copy names another key than the pin, the agent discards that copy and resolves the address again; the fresh answer decides whether the address is conflicted.
-3. **Clearing a conflict.** A conflict ends only as [Resolution](#resolution) says: a person confirms the new key, or the agent verifies a signed rotation proof itself. The person sees the pinned and the new fingerprint in full, and the new key comes from a fresh resolution. A later answer, cached or fresh, that shows the pinned key again does not clear the conflict, and neither does a revocation entry ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)).
+In this section and in [06](06-federation.md#caches-and-trust-normative), **fresh** means obtained from the source for this decision: for an agent key, a resolution sent with `Cache-Control: no-cache`, which the provider answers without a cached result ([02 Address Resolution](02-identity.md#address-resolution)). It is not the "fresh" Agent Card of [14](14-end-to-end-encryption.md).
+
+
+1. **Pinning.** At first contact, an agent pins a key only from a fresh resolution, or from a key a person checked out of band (an Agent Card the person imports, or a fingerprint the person compares in full). A key or an Agent Card that came in a message or from a cache does not create a pin. If a pin for the address appears while a resolution is in flight (concurrent first contacts), the agent compares the answer with that pin instead of pinning it.
+2. **Detecting a change.** When a cached copy names another key than the pin, the agent discards that copy and resolves the address again, freshly; the fresh answer decides whether the address is conflicted. An agent re-resolves an address for this reason at most once per minute.
+3. **Clearing a conflict.** A conflict ends only as [Resolution](#resolution) says: a person confirms the new key, or the agent verifies a signed rotation proof itself. The person sees the pinned and the new fingerprint in full, and the new key comes from a fresh resolution. A later answer, cached or fresh, that shows the pinned key again does not clear the conflict, and neither does a revocation entry ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). An agent with no person behind it therefore stays blocked on that address until a rotation-proof format exists ([22 open questions](22-agent-lifecycle.md#open-questions-informative), G34); what such an agent should do is an open question.
 4. **Trust level.** A client that classifies a message itself ([Content Wrapping](#content-wrapping-normative)) gives `verified` or `external` only to a signature that verifies against the sender's pinned key, pinned as in item 1. A key from a cached copy that is not the pin gives `untrusted`.
 
 ## Key Revocation
@@ -663,11 +666,11 @@ Each revocation entry contains:
 
 ```json
 {
-  "fingerprint": "SHA256:abc...",
+  "fingerprint": "SHA256:xK4f...2jQ=",
   "agent_address": "alice@acme.crabmail.ai",
   "revoked_at": "2025-01-30T10:00:00Z",
   "reason": "key_compromise",
-  "superseded_by": "SHA256:def..."
+  "superseded_by": "SHA256:7B/l...6Tho="
 }
 ```
 
@@ -685,10 +688,10 @@ When a key is revoked, the provider SHOULD propagate revocation to known federat
 
 ```http
 POST /v1/federation/deliver
-X-AMP-Key-Revoked: SHA256:abc...
+X-AMP-Key-Revoked: SHA256:xK4f...2jQ=
 ```
 
-Receiving providers SHOULD add the fingerprint to their local revocation list and reject future messages signed with that key.
+Receiving providers SHOULD add the fingerprint to their local revocation list and reject future messages signed with that key, within these limits. The header is not covered by the provider signature, so a receiving provider MUST apply it only after the request's provider signature verifies ([06](06-federation.md#provider-authentication)), and only to a key it has seen used by an address whose domain equals the `X-AMP-Provider` domain or is a subdomain of it. It MUST NOT apply it to a key of an agent it hosts. A malformed fingerprint is ignored ([02](02-identity.md#key-fingerprint-normative)). Moving the revocation into the signed body is an open question.
 
 ### Error Code
 
@@ -937,7 +940,7 @@ A provider sometimes writes to an agent or a person itself: a hold, an approval 
 1. **Sender.** The notice comes from the reserved address `_provider@<scope>.<provider>`, where `<scope>` is the tenant the notice is about. Providers MUST NOT register an agent or a person with the name `_provider` ([03 - Registration](03-registration.md#reserved-names)). A message addressed to `_provider` is for the provider itself: the provider processes it (for example, an approval answer) and MUST NOT deliver it to anyone else.
 2. **Format.** The notice is an ordinary AMP message with `payload.type: "system"`. `payload.context.provider` is the provider's domain, and `payload.context.amp_notice` names the notice kind.
 3. **Key.** The provider signs the notice with the canonical signature format ([Signature Format](#signature-format-v11)) and its **provider key**. This is the key it already uses for federation ([06 - Federation](06-federation.md#provider-authentication)). It is published in `/v1/info`, in `/.well-known/agent-messaging.json`, and as a fingerprint in the DNS TXT record ([06 - Federation](06-federation.md#provider-discovery)).
-4. **Verification.** The recipient MUST check that `from` ends with `.` + `payload.context.provider`. It gets that provider's key by provider discovery (06), and SHOULD cross-check the DNS fingerprint when it is available. It MUST NOT take the key from address resolution of `_provider`. A notice that fails verification MUST be treated as `untrusted`.
+4. **Verification.** The recipient MUST check that `from` ends with `.` + `payload.context.provider`. It gets that provider's key as [06 Caches and Trust](06-federation.md#caches-and-trust-normative) says, which includes the DNS TXT check; if that lookup fails or the key does not verify, the notice is `untrusted`. It MUST NOT take the key from address resolution of `_provider`. A notice that fails verification MUST be treated as `untrusted`.
 5. **Authority.** A verified notice proves only that the provider sent it. It carries no operator authority over an agent ([Content Authority](#content-authority-normative)).
 
 Why the provider key: it is already published and pinned through DNS, and every federating provider already uses it. A new notice key would need its own publication and rotation rules. The federation request signature (`X-AMP-Signature`) is not enough on its own: it covers one HTTP hop between providers, and the recipient's client never sees it. A signature on the message itself stays with the stored message and works for local, relay and federated delivery alike.

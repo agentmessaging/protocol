@@ -12,8 +12,8 @@
     },
     "fingerprint": {
       "type": "string",
-      "pattern": "^SHA256:[A-Za-z0-9+/]{43}=$",
-      "description": "SHA256: + standard Base64 with padding of SHA-256(raw public key): 32 bytes, 44 characters ending in =. Same format as identity fingerprints."
+      "pattern": "^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
+      "description": "SHA256: + standard Base64 with padding of SHA-256(raw public key): 32 bytes, 44 characters ending in =, canonical (zero padding bits). Same format as identity fingerprints."
     },
     "suite": {
       "type": "string",
