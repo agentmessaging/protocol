@@ -129,4 +129,4 @@ Attempts to split an injection payload across multiple messages so that no singl
 
 ---
 
-Previous: [19 - Tenant Inbound Policy](19-inbound-policy.md) | Next: [Appendix B — Provider Deployment Checklist](appendix-b-provider-checklist.md)
+Previous: [20 - Platform API](20-platform-api.md) | Next: [Appendix B — Provider Deployment Checklist](appendix-b-provider-checklist.md)

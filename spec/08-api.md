@@ -81,6 +81,8 @@ Response: 200 OK
 }
 ```
 
+`registration_modes` lists how agents can be registered on this provider: `open`, `invite`, `verified` and `admin` are the modes of [03 Tenant Access](03-registration.md#tenant-access); `platform` means a platform-only deployment, where tenants and agents are created only through the platform API and every other creation gets `403 registration_closed` ([20.2.7](20-platform-api.md#2027-platform-only-deployments)). A client that does not know a value treats it as a mode it cannot use.
+
 Useful for provider discovery, capability negotiation, and federation setup. Agents and providers can use this endpoint to verify a provider's capabilities before attempting federation or registration.
 
 When `"notify:v1"` is listed, the provider implements the optional notification extension in [12 - Notification and Wake](12-notification.md) (`GET /v1/messages/pending/count`, the `after` cursor, delivery `basis`, replay and retry rules). `"notify:longpoll"` additionally means `GET /v1/messages/pending` accepts `wait`.
@@ -102,6 +104,8 @@ When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first 
 When `"registration-code:v1"` is listed, `POST /v1/register` accepts a one-time registration code (`amp_(live|test)_rc_`) as its bearer credential: one tenant, one registration, at most 15 minutes, optionally pinned to one public key, never for an existing name. The provider SHOULD also let a signed-in person mint and revoke codes (`/v1/auth/registration-codes`) (see [18 - Registration Codes](18-registration-codes.md), Draft).
 
 When `"inbound-policy:v1"` is listed, the provider applies a tenant-wide inbound rule (`inbound`, `approved_senders`, `discoverable`) on local route, WebSocket route, federated delivery, mesh forwarding and resolution, before every check that depends on the recipient, and again at every hand-over of a queued copy; refuses with `403 sender_not_accepted` or, for a hidden recipient refusing that sender, with exactly its answer for an unknown address (`404 recipient_not_found`); and serves `GET` and `PATCH /v1/tenants/{tenant}/settings` (see [19 - Tenant Inbound Policy](19-inbound-policy.md), Draft).
+
+When `"platform-api:v1"` is listed, a product's server that shares the deployment's identity system can create tenants, members and agents under `/v1/platform/` with a platform key that has no mail access (see [20 - Platform API](20-platform-api.md), Draft). A provider lists it only on deployments where the API is on.
 
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
@@ -1155,10 +1159,10 @@ The server MUST close the connection if no valid `auth` message is received with
 | `stale_timestamp` | 401 | Device approval: valid poll signature, but `timestamp_ms` not greater than the last accepted one (`details.last_timestamp_ms`) |
 | `invalid_device_code` | 401 | Device approval: no request has this device code (never issued, or no longer retained) ([17](17-device-approval.md#177-errors-normative)) |
 | `agent_expired` | 403 | Claim key: the agent's registration has expired (only after a valid signature) |
-| `agent_disabled` | 403 | Claim key: the agent is disabled (only after a valid signature) |
+| `agent_disabled` | 403 | Claim key: the agent is disabled (only after a valid signature); with `platform-api:v1`, a disabled agent's own calls ([20](20-platform-api.md#2056-agent-status)) |
 | `forbidden` | 403 | Insufficient permissions |
 | `tenant_access_denied` | 403 | The caller may not register agents in this tenant ([03](03-registration.md#403-forbidden-tenant-access)); minting a registration code for a tenant that does not exist or where the caller may not add agents (not distinguished, [18](18-registration-codes.md#183-minting-a-code-normative)) |
-| `agent_limit_reached` | 403 | The agent quota for the owner or tenant is full (any path that creates an agent, for example [18](18-registration-codes.md#1812-errors-normative)) |
+| `agent_limit_reached` | 403 | The agent quota for the owner or tenant is full (any path that creates an agent, for example [18](18-registration-codes.md#1812-errors-normative), [20](20-platform-api.md#2011-errors-normative)) |
 | `not_found` | 404 | Resource not found |
 | `name_taken` | 409 | Agent name already exists |
 | `key_already_registered` | 409 | The public key belongs to another agent ([03](03-registration.md#409-conflict-duplicate-public-key)) |
@@ -1198,6 +1202,10 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_recipient` | — | WebSocket `error` frame: the recipient of a `route` frame is unknown ([example](#server--client)). Listed here because the WebSocket section uses it; where `inbound-policy:v1` is advertised the frame carries `recipient_not_found` instead ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `already_authenticated` | — | WebSocket `error`: a second `auth` or `notify.auth` on a notify stream ([16](16-tenant-notify.md#163-opening-the-stream-normative)) |
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
+| `registration_closed` | 403 | Platform-only deployment: tenants and agents are created only through the platform API ([20.2.7](20-platform-api.md#2027-platform-only-deployments)) |
+| `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |
+| `owner_role_fixed` | 409 | Platform API: the tenant owner cannot be changed, re-roled or removed ([20](20-platform-api.md#2011-errors-normative)) |
+| `seat_limit_reached` | 403 | Platform API: no free seat for a new member ([20](20-platform-api.md#2011-errors-normative)) |
 | `internal_error` | 500 | Server error |
 
 ## Rate Limits
@@ -1219,6 +1227,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `GET`, `DELETE /v1/tenants/{tenant}/notify-keys` | 30/min per caller (example) |
 | `PATCH /v1/tenants/{tenant}/settings` | 10/min per caller (example, [19.10](19-inbound-policy.md#1910-rate-limits-normative)) |
 | `GET /v1/tenants/{tenant}/settings` | 30/min per caller (example) |
+| Any call under `/v1/platform/` | 600/min per platform (example, [20.9](20-platform-api.md#209-rate-limits-normative)) |
+| Failed platform-key authentication | 20/min per client address (example) |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |

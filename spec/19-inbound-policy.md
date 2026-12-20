@@ -378,4 +378,4 @@ Route, deliver and resolve keep their limits from [08](08-api.md#rate-limits) an
 
 ---
 
-Previous: [18 - Registration Codes](18-registration-codes.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [18 - Registration Codes](18-registration-codes.md) | Next: [20 - Platform API](20-platform-api.md)
