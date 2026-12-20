@@ -483,6 +483,19 @@ When the message is delivered, the sender receives:
 
 A provider that advertises `notify:v1` adds `basis` (`mailbox_written`, `socket_written`, `webhook_2xx` or `queued`) to the receipt and to the route response, so the sender knows what "delivered" proves. See [12 - Notification and Wake](12-notification.md#122-delivery-basis-normative-for-notifyv1).
 
+### Receipts Across Tenants
+
+A receipt can tell a sender when a recipient in another tenant picked up a message, connected or came back. [21 - Message Status](21-message-status.md#217-privacy-normative) holds that timing back in its held view. A receipt that crosses a tenant boundary MUST NOT show more than the held view of 21.7 would show at the same moment. The key words "MUST", "MUST NOT", "SHOULD" and "MAY" in this subsection are to be interpreted as described in BCP 14 [RFC 2119] [RFC 8174] when, and only when, they appear in all capitals, as shown here.
+
+A provider that advertises `message-status:v1` ([21](21-message-status.md#2112-capability-advertisement-normative)) MUST apply the rules below to every `message.delivered` receipt, pushed or retained for retrieval ([12.2](12-notification.md#122-delivery-basis-normative-for-notifyv1)). A provider that does not advertise it SHOULD apply them. "Same tenant", "held view" and the opt-in to exact times are as [21.7](21-message-status.md#217-privacy-normative) defines them, fixed when the message is accepted. A recipient on another provider or another mesh host is always in the held view.
+
+1. **Same tenant, or the recipient's tenant opted in to exact times.** No change: the receipt is sent when the message is delivered, with the real `delivered_at`.
+2. **Held view, delivered at hand-over.** A delivery that 21.7 item 1 shows at once (the first push with the webhook retries of [Retry Policy](#retry-policy), or the first forward to another provider or mesh host, also after a quarantine release) gets its receipt at once, with the real `delivered_at`.
+3. **Held view, later delivery.** For any other delivery (a pickup from the relay queue, a replay when a socket connects, a push after the recipient is back from a pause, suspension or turned-off workspace ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)), a later forward), the provider MUST NOT send the receipt, or make it retrievable, before the message's `expires_at` ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)). At or after `expires_at`, at a time that does not depend on when the delivery happened, it sends the receipt with `delivered_at` set to `expires_at`.
+4. **Held view, short TTL.** If the message's `expires_at` is less than 24 hours after the provider accepted it, a later delivery (item 3) gets no receipt.
+
+A sender in the held view that gets no receipt learns nothing from that: the message may have been delivered after the hand-over, or have expired. `method` and `basis` in a held receipt are the real ones; 21.7 item 3 shows the basis at `expires_at` too. These rules do not change the route response, read receipts ([Read Receipts](#read-receipts)), or receipts to a sender in the recipient's tenant.
+
 ## Read Receipts
 
 Recipients can send read receipts:
