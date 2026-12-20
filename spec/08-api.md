@@ -835,7 +835,7 @@ Response: 200 OK
 | Field | Meaning | Who may ([22.5](22-agent-lifecycle.md#225-agents-normative)) |
 |-------|---------|------------|
 | `disabled` | `true` pauses; `false` resumes | Pause: agent owner, workspace owner, admin, assignee. Resume: the agent owner, workspace owner or an admin, which clears every pause; the assignee cannot resume (`403 forbidden`) ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) |
-| `expires_at` | End date, RFC 3339 UTC in the future, or `null` for none. After expiry, a later date or `null` renews | Set or change the date: the agent owner. Renew after expiry: agent owner, workspace owner, admin ([22.5](22-agent-lifecycle.md#225-agents-normative)) |
+| `expires_at` | End date, RFC 3339 UTC in the future, or `null` for none. After expiry, a later date or `null` renews | Set or change the date: the agent owner (for an agent with no owner, the workspace owner). Renew after expiry: the agent owner, any date or `null`; a workspace owner or admin who is not the agent owner, only `null` ([22.5](22-agent-lifecycle.md#225-agents-normative)) |
 | `owner_id` | The new agent owner: a person with a role in the workspace (owner, admin or member) | Workspace owner, admin |
 | `for_user_id` | The assignee: the workspace owner, a member, or `null` | Agent owner, workspace owner, admin |
 
@@ -910,7 +910,7 @@ Response: 201 Created
 
 - The owner offers ownership to one **existing admin** (`400 invalid_field` with `field: "to_user_id"` otherwise). A new offer replaces an earlier one. `expires_at` is an absolute time if the provider limits the offer, otherwise `null`.
 - `DELETE /v1/tenants/{tenant}/owner-transfer` (the owner) cancels the offer: `204 No Content`.
-- `POST /v1/tenants/{tenant}/owner-transfer/accept` (the named admin, no body) accepts it: `200 {"tenant", "owner_user_id"}`. The admin becomes the only owner and the former owner an admin, in one atomic step; platform agents' owner becomes the new workspace owner ([20.5.1](20-platform-api.md#2051-create-an-agent)). With no offer for the caller: `404 not_found`. While the workspace is turned off, an offer and an acceptance get `403 tenant_off`.
+- `POST /v1/tenants/{tenant}/owner-transfer/accept` (the named admin, no body) accepts it: `200 {"tenant", "owner_user_id"}`. The admin becomes the only owner and the former owner an admin, in one atomic step; platform agents owned by the former owner get the new workspace owner ([20.5.1](20-platform-api.md#2051-create-an-agent)). With no offer for the caller: `404 not_found`. While the workspace is turned off, an offer and an acceptance get `403 tenant_off`.
 - `GET /v1/tenants/{tenant}/owner-transfer` (the owner or the named admin) shows the offer, or `404 not_found`.
 
 #### Re-pair an Agent
@@ -1302,7 +1302,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `duplicate_idempotency_key` | 409 | Idempotency key was already used with a different request |
 | `agent_suspended` | 403 | The agent is suspended by the provider: its own calls (sending included), except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature |
 | `recipient_suspended` | 403 | The recipient is suspended by the provider; on route, WebSocket, mesh and federation deliver alike. A paused or expired recipient, or one in a turned-off workspace, is not refused: the message is queued ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)) |
-| `tenant_off` | 403 | The workspace is turned off: every write is refused except those [22.2.2](22-agent-lifecycle.md#2222-workspace-states) allows. Not a refusal of mail to its agents, which is queued |
+| `tenant_off` | 403 | The workspace is turned off: writes in it, and its agents' own calls, are refused except those [22.2.2](22-agent-lifecycle.md#2222-workspace-states) allows (an agent's own delete, key rotation and API-key revocation are allowed). Not a refusal of mail to its agents, which is queued |
 | `recipient_not_allowed` | 403 | Sender's communication policy does not allow messaging this recipient |
 | `sender_not_accepted` | 403 | The recipient does not accept messages from this sender: tenant inbound policy or the recipient's own rules, never says which (route and federation deliver, [19](19-inbound-policy.md#1935-the-refusal)) |
 | `recipient_not_found` | 404 | No agent or person has this address (route, federation deliver, resolve; on the WebSocket `error` frame only where `inbound-policy:v1` is advertised, otherwise `invalid_recipient`); with `inbound-policy:v1`, also a hidden recipient refusing this sender, answered identically ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
@@ -1327,7 +1327,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `method_not_allowed` | 405 | The endpoint does not accept this HTTP method; the answer carries `Allow` ([21](21-message-status.md#2113-errors-normative)) |
 | `delivery_failed` | — | Message status `error` only: the provider stopped trying to deliver or forward, or a remote provider or host refused with a code this provider does not pass on ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `message_rejected` | — | Message status `error` only: a reviewer rejected the quarantined message; no detection details ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
-| `recipient_queue_full` | 503 | The recipient's queue is full, or the sender's or sending provider's share of it is used up ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). Answered on route, WebSocket, mesh and federation deliver with `Retry-After`, the same for an active, paused or expired recipient and one in a turned-off workspace, and only after the hidden-address check of [19.4](19-inbound-policy.md#194-hidden-addresses-normative). Also a message status `error` code: the queue was full when the copy had to be queued ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `recipient_queue_full` | 503 | The recipient's queue is full, or the sender's or sending provider's share of it is used up ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). Answered on route, WebSocket, mesh and federation deliver with `Retry-After` and a body `retry_after`, which do not depend on the recipient's state, the same for an active, paused or expired recipient and one in a turned-off workspace, and only after the hidden-address check of [19.4](19-inbound-policy.md#194-hidden-addresses-normative). Also a message status `error` code: the queue was full when the copy had to be queued ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `message_removed` | — | Message status `error` only: an administrator removed the waiting copy ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `internal_error` | 500 | Server error |
 
@@ -1395,7 +1395,7 @@ Response:
 
 API version is in the URL path: `/v1/...`
 
-Future versions (`/v2/`) will be introduced for breaking changes. Non-breaking changes may be added to existing versions.
+Future versions (`/v2/`) will be introduced for breaking changes. Non-breaking changes may be added to existing versions. While the protocol is a draft, a breaking change MAY be made in `/v1/` when the section that makes it says so; [03 User Key Endpoint](03-registration.md#user-key-endpoint) is one (`GET /v1/auth/user-key` becomes `POST`).
 
 > **Note:** A future version MAY additionally support content-type negotiation (e.g., `Accept: application/vnd.amp.v1+json`) for smoother version transitions. For now, URL-based versioning is the only supported mechanism.
 

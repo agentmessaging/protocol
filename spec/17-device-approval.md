@@ -214,7 +214,7 @@ The provider MUST NOT log the API key, the device code or the signature in a for
 
 ### 17.4.3 Approved
 
-When the request is `approved` and not yet collected, the provider MUST, in one atomic step per request: register the agent exactly as `POST /v1/register` would with the recorded tenant, name and owner and the request's public key and fields (every check of [03](03-registration.md) applies again, and the approving person's account MUST still be active and the person MUST still be allowed to register agents in the recorded tenant; if one of these now fails, the request becomes `denied`), generate its API key ([format](03-registration.md#key-format)), store it hashed, mark the request `collected`, and return the key in this response.
+When the request is `approved` and not yet collected, the provider MUST, in one atomic step per request: register the agent exactly as `POST /v1/register` would with the recorded tenant, name and owner and the request's public key and fields (every check of [03](03-registration.md) applies again, and the approving person's account MUST still be active, the person MUST still be allowed to register agents in the recorded tenant, and the tenant MUST NOT be turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)); if one of these now fails, the request becomes `denied`), generate its API key ([format](03-registration.md#key-format)), store it hashed, mark the request `collected`, and return the key in this response.
 
 ```http
 Response: 200 OK
@@ -246,7 +246,7 @@ With `"key_delivery": "claim"` in the request, the response has `"key_delivery":
 
 A `collected` request stays answerable for at least the request's original `expires_in` after collection. A poll on it that passes steps 4 and 5 gets the same response again, with a **new** API key that replaces every API key issued for the agent before, at once and atomically, as in [15.3.1](15-claim-key.md#1531-the-previous-key). The signature proves possession of the agent's identity key, so this hands out nothing a [claim](15-claim-key.md) would not. This recovers a response lost to a broken connection, and of two concurrent polls the later one wins. With `"key_delivery": "claim"` a repeat issues no key.
 
-A repeat poll issues a key **only while the request's public key is still the agent's registered key and is not on the [revocation list](07-security.md#key-revocation)**. After a rotation, a reset, a re-pair or a delete it answers `{"status": "expired"}` and changes nothing, so a key that was replaced cannot get API keys back through an old request.
+A repeat poll issues a key **only while the request's public key is still the agent's registered key and is not on the [revocation list](07-security.md#key-revocation)**. After a key-pair rotation (`rotate-keys`), a reset, a re-pair or a delete it answers `{"status": "expired"}` and changes nothing, so a key that was replaced cannot get API keys back through an old request. The check and the key issue are one atomic step with any change of the agent's key.
 
 ## 17.5 Poll Results (Normative)
 
@@ -256,7 +256,7 @@ A repeat poll issues a key **only while the request's public key is still the ag
 | 200 | `"status": "slow_down"` | Polled faster than `poll_interval`. Carries the new `poll_interval` | Use the new interval from now on |
 | 200 | `"status": "approved"` | Registered; the body is the registration response ([17.4.3](#1743-approved)) | Store the identity, stop polling, delete the device code |
 | 200 | `"status": "denied"` | The person denied it. Nothing was registered | Stop. A new attempt needs a new request |
-| 200 | `"status": "expired"` | `expires_in` passed without a decision | Stop. A new attempt needs a new request |
+| 200 | `"status": "expired"` | `expires_in` passed without a decision, or a repeat poll whose key was replaced ([17.4.3](#1743-approved)) | Stop. A new attempt needs a new request |
 | 400 | `invalid_request` | Malformed body | Fix the client |
 | 401 | `invalid_device_code` | Never issued, or no longer retained | Stop. Start again with a new request |
 | 401 | `invalid_signature` | Wrong key, wrong host, or bad signature | Stop: the client's key handling is broken |
@@ -362,7 +362,7 @@ An agent that lost its private key (a rebuilt machine, a lost disk) cannot prove
    - The provider SHOULD ask the person to sign in again (step-up) before it accepts a re-pair approval.
    - Before the person decides, the page says that this is a **key change** for an existing agent and shows: the address, the fingerprint of the key on record, the new fingerprint, **when the key on record was last used**, and that every API key of the agent will stop and its correspondents will see a key change that each of them confirms by hand. When the key on record was used recently, the page warns that the agent may still hold its key, and that an agent that still holds its key rotates it itself ([03](03-registration.md#public-key-rotation)) and does not need a re-pair.
    - The person cannot change the name or the tenant. [Public key uniqueness](03-registration.md#public-key-uniqueness) applies to the new key. The checks of 17.4.3 on the approving person (account active, still allowed in the tenant) apply.
-   - Approving a re-pair request ends **every other pending or approved re-pair request** for the same agent: they become `denied`.
+   - Approving a re-pair request ends **every other pending or approved re-pair request** for the same agent, in the same atomic step: they become `denied`. An [administrator reset](03-registration.md#administrator-reset) of the agent's key does the same.
    - Approval changes nothing on the agent yet. The key is replaced only at the first signed collect, so an approval of a key that nobody holds changes nothing.
 3. **Collect.** At the first poll on an approved re-pair request that passes [17.4.2](#1742-processing) steps 4 and 5 (so it is signed with the **new** key), the provider MUST, in one atomic step, effective on every node within 60 seconds:
    - check again that the agent exists and is not deleted, that the approving person is still its owner, and that the agent's workspace is not turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)); if not, the request becomes `denied` and nothing changes;

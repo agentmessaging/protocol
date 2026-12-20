@@ -202,6 +202,7 @@ On a reset the provider MUST:
 
 - revoke every API key of the agent;
 - add the old key's fingerprint to the [revocation list](07-security.md#key-revocation) with reason `admin_action`;
+- end every pending or approved [re-pair request](17-device-approval.md#1712-re-pairing-an-existing-agent-normative) for the agent (they become `denied`);
 - keep the agent's address and `agent_id`;
 - record who reset the key and when.
 
@@ -419,13 +420,13 @@ The User Key is:
 - **Long-lived, revocable**: it has no expiry of its own. The person can replace it (the old key stops at once) or revoke it. It also ends when the person is no longer allowed to add agents to the tenant, or the account is suspended or deleted.
 - **Simple**: easy for users to copy into their agents' configuration.
 
-Keys issued earlier in the form `uk_<base64url(owner_identifier)>` can be computed by anyone who knows the owner id. A provider that issued them MUST refuse them after a migration window that it announces to their owners, and SHOULD help the owners replace them before it ends.
+Keys issued earlier in the form `uk_<base64url(owner_identifier)>` can be computed by anyone who knows the owner id. A provider that issued them MUST refuse them (`401 unauthorized`) after a migration window of at most 90 days that it announces to their owners, and SHOULD help the owners replace them before it ends.
 
 #### Registration with User Key
 
 ```http
 POST /v1/register
-Authorization: Bearer uk_dXNyXzEyMzQ1
+Authorization: Bearer uk_Nq3v8T0bXk2mWc9yHf5LpR7sJd1aEo4uZi6gYt0QwBn
 Content-Type: application/json
 
 {
@@ -442,9 +443,9 @@ Note: The `tenant` field is NOT required when using User Key authentication. The
 
 ```json
 {
-  "address": "backend-architect@23blocks.crabmail.ai",
+  "address": "backend-architect@acme.crabmail.ai",
   "agent_id": "agt_abc123def456",
-  "tenant_id": "23blocks",
+  "tenant_id": "ten_8c1f0a",
   "owner_id": "usr_12345",
   "api_key": "amp_live_sk_...",
   "fingerprint": "SHA256:xK4f...2jQ=",
@@ -461,22 +462,22 @@ POST /v1/auth/user-key
 Authorization: Bearer <session_token>
 Content-Type: application/json
 
-{"tenant": "23blocks"}
+{"tenant": "acme"}
 
 Response: 201 Created
 Cache-Control: no-store
 {
   "user_key": "uk_Nq3v8T0bXk2mWc9yHf5LpR7sJd1aEo4uZi6gYt0QwBn",
   "user_id": "usr_12345",
-  "tenant_id": "23blocks",
+  "tenant_id": "ten_8c1f0a",
   "agent_count": 3,
   "agent_limit": 10
 }
 ```
 
 - A `POST` issues a new key for that person and tenant and ends the previous one at once. The key appears in this answer only.
-- Earlier versions of this section read the key with `GET /v1/auth/user-key`. That call no longer exists: a key is shown only once, when it is issued. This is a breaking change for clients that used the `GET`.
-- `DELETE /v1/auth/user-key?tenant=23blocks` revokes it: `204 No Content`.
+- Earlier versions of this section read the key with `GET /v1/auth/user-key`. The path stays; only the method changes. A `GET` gets `405 method_not_allowed` with `Allow: POST, DELETE` and never returns a key: a key is shown only once, when it is issued. This is a breaking change for clients that used the `GET`, made while the protocol is a draft ([08 Versioning](08-api.md#versioning)).
+- `DELETE /v1/auth/user-key?tenant=acme` revokes it: `204 No Content`.
 - The person MUST be allowed to add agents to the tenant. A tenant that does not exist and one where the person is not allowed to add agents get the same `403 tenant_access_denied`.
 - A User Key, an agent API key or any other credential handed to agents MUST NOT call this endpoint (`401 unauthorized`).
 
