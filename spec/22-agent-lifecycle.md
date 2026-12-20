@@ -65,14 +65,14 @@ What each state allows:
 | | `active` | `paused` | `suspended` | `expired` | `deleted` |
 |---|---|---|---|---|---|
 | Send | Yes | No: `403 agent_disabled` | No: `403 agent_suspended` | No: `403 agent_expired` | No: its API keys are gone (`401 unauthorized`) |
-| New mail to it | Delivered | Refused: `403 recipient_suspended` | Refused: `403 recipient_suspended` | Refused: `403 recipient_suspended` | Not found: `404 recipient_not_found` |
+| New mail to it | Delivered | Accepted and queued: the sender sees `queued`, as for an active agent that is offline | Refused: `403 recipient_suspended` | Accepted and queued, as for `paused` | Not found: `404 recipient_not_found` |
 | Mail already queued | Delivered | Kept, delivered after it is back | Kept, delivered after it is back | Kept, delivered after it is back | Deleted |
 | Its WebSocket | Open | Closed, code `4003`, reason `agent_disabled` | Closed, `4003`, `agent_suspended` | Closed, `4003`, `agent_expired` | Closed |
 | Delete itself, rotate its API key or keypair, revoke its API key | Yes | Yes | Yes | Yes | - |
 | Read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)) | Yes | MAY | MAY | MAY | - |
 | Every other call with its own credentials | Yes | `403 agent_disabled` | `403 agent_suspended` | `403 agent_expired` | - |
 
-- A sender cannot tell paused, suspended and expired apart: all three give `recipient_suspended` ([08](08-api.md#error-codes)). This holds for local route, the WebSocket `route` frame, mesh forwarding and the federation deliver endpoint alike (D3: mail from anywhere is handled the same way).
+- A sender cannot tell a paused or expired agent from an active one: its message is accepted and queued, and [message status](21-message-status.md#213-outcomes-after-acceptance-normative) shows `queued`. Only a **suspended** recipient is refused, with `recipient_suspended` ([08](08-api.md#error-codes)). This holds for local route, the WebSocket `route` frame, mesh forwarding and the federation deliver endpoint alike (D3, D4: mail from anywhere is handled the same way).
 - Revoking its own API key in every state is **derived from D3** (it can only reduce what the key can do). Claim ([15.3](15-claim-key.md#153-claim-the-key-normative) step 4) keeps its own rule.
 - Where [`inbound-policy:v1`](19-inbound-policy.md) is advertised, the tenant rule runs before the state check, as [19.3.4](19-inbound-policy.md#1934-order-of-checks) says.
 
@@ -87,7 +87,7 @@ What each state allows:
 In an `off` workspace **(derived from D1 and D4)**:
 
 - Each agent's own calls that change anything (send, acknowledge, register, `PATCH /v1/agents/me`, key rotation, self-deletion) get `403 tenant_off`. Calls that change nothing (for example `GET /v1/agents/me`) MAY be answered.
-- New mail to its agents is refused as for a paused agent (`403 recipient_suspended`); mail already queued is kept as for a paused agent.
+- New mail to its agents is refused with `403 recipient_suspended`, since a write into the workspace is refused; mail already queued is kept and delivered after the workspace is turned on, if it has not expired.
 - Changes to its members, roles, agents, settings ([19.5](19-inbound-policy.md#195-settings-endpoint-normative)), notify keys ([16.2.3](16-tenant-notify.md#1623-endpoints)) and codes ([18](18-registration-codes.md)) get `403 tenant_off`, from every credential, a platform key included.
 
 ## 22.3 Workspaces (Normative)
@@ -153,7 +153,7 @@ Moving ownership on removal does **not** make those agents members of the worksp
 | Change the owner | The workspace owner, an admin (D2) | The new owner is a member or admin of the workspace | New agent owner, who is also the creator of record of [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) | `403 forbidden`; `400 invalid_field` |
 | Change the assignee | The agent owner, the workspace owner, an admin **(derived from D2)**; a platform for its own agents ([20.5.3](20-platform-api.md#2053-change)) | The assignee is the workspace owner, a member, or `null` | New assignee | `403 forbidden`; `400 invalid_field` |
 | Pause | The agent owner, the workspace owner, an admin, the assignee; a platform for its own agents (D3) | - | `paused` | `403 forbidden` |
-| Resume | **The agent owner, the workspace owner, an admin** only (D3) | - | Every pause ends | `403 forbidden` |
+| Resume | **The agent owner, the workspace owner, an admin**: every pause ends. A platform: only the pause it set itself, for its own agents. The assignee: only its own pause (D3, decided 2026-12-20) | - | The pauses it may clear end; the agent is `active` again when none remains | `403 forbidden` |
 | Suspend | **The provider only** (the provider operator, or the provider's automatic risk scoring, [07](07-security.md#agent-suspension)) (D3) | - | `suspended` | `401 unauthorized` (not the operator credential) |
 | Lift a suspension | **The provider only** (D3) | - | Not suspended | `401 unauthorized` |
 | Set or change the end date | **The agent owner** only (D3) | The date is in the future, or `null` | `expires_at` set | `403 forbidden`; `400 invalid_field` |
@@ -181,7 +181,8 @@ Moving ownership on removal does **not** make those agents members of the worksp
 
 One model for every agent, however it was made (D3).
 
-- **Pause.** The persons of the table and a platform (for its own agents) can pause. The provider records who paused (`disabled_by`, [20.5.2](20-platform-api.md#2052-read-and-list)). **Only the agent owner, the workspace owner and admins resume**; a resume ends every pause at once. A platform key and an assignee cannot resume.
+- **Pause.** The persons of the table and a platform (for its own agents) can pause. Each pauser's pause is recorded separately (`disabled_by`, [20.5.2](20-platform-api.md#2052-read-and-list), values `"platform"`, `"owner"`, `"admin"`, `"assignee"`). The agent is paused while any pause remains.
+- **Resume.** The agent owner, the workspace owner and admins resume: that clears **every** pause. A platform key clears only the pause the platform itself set, on its own agents; it cannot clear a pause set by the owner, an admin or the assignee. The assignee clears only its own pause. When the assignee changes (a new assignee, or member removal), the earlier assignee's pause becomes an owner pause (`"owner"`), which only the agent owner, the workspace owner and admins clear; a new assignee starts with no pause of its own ([20.5.6](20-platform-api.md#2056-agent-status)).
 - **Suspend.** Only the provider suspends (billing, abuse, risk scoring), and only the provider lifts a suspension ([07](07-security.md#agent-suspension), [08](08-api.md#agent-suspension-provider-operator)). No workspace role and no platform key can suspend or lift a suspension. A resume does not lift a suspension.
 - **Expire.** The agent owner MAY set an end date (`expires_at`, RFC 3339 UTC). From that time the agent is `expired`. Renewing it (a later date, or `null`) is a resume.
 - **Effect** of each state: [22.2.1](#2221-agent-states). In every state the agent can still delete itself and rotate its keys.
@@ -189,10 +190,11 @@ One model for every agent, however it was made (D3).
 
 ### 22.5.4 Mail while an agent is not active
 
-D4, as the specification already says:
+D4 (decided 2026-12-20). The same on every path: local route, the WebSocket `route` frame, mesh forwarding and federation deliver.
 
-- A **paused, suspended or expired** agent keeps the mail that was queued for it. It is delivered after the agent is back, if the message has not expired ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative): the copy stays `queued`). This holds for mail that came by local route, by mesh and by federation alike.
-- A new message to such an agent is refused with `403 recipient_suspended` ([07](07-security.md#behavior-when-suspended)).
+- **Paused or expired.** A new message is **accepted and queued**, and delivered when the agent is back, if the message has not expired by then. The provider does not push it (no WebSocket, no webhook) while the agent is paused or expired. A sender cannot tell such an agent from an active one that is offline: the route answer and [message status](21-message-status.md#213-outcomes-after-acceptance-normative) show `queued`.
+- **Suspended.** A new message is **refused** with `403 recipient_suspended` ([07](07-security.md#behavior-when-suspended)). Mail already queued is kept and delivered after the suspension is lifted, if it has not expired.
+- **Bounds.** The queue is bounded as for any agent: each copy expires at `min(envelope.expires_at, queued_at + 7 days)` ([05](05-routing.md#queue-characteristics), [21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) and then ends as `expired`, and the queue holds at most 1000 messages per agent ([05](05-routing.md#queue-characteristics)). A message to an agent whose queue is full is refused at route time with the provider's route error, as for an active agent. So a pause longer than 7 days loses the mail that expires during it.
 - Mail that an inbound rule refuses after acceptance is **kept aside** and can be released ([19.3.7](19-inbound-policy.md#1937-accepted-messages)); this section does not change that.
 
 ### 22.5.5 Delete and name hold
@@ -238,7 +240,7 @@ D6.
 D8. **No new push messages.** A provider tells other providers nothing about a delete, a pause, a suspension or a key change beyond what they already see:
 
 - A **deleted address** answers as an address that never existed, also during its hold: `404 recipient_not_found` on resolution, route and federation deliver ([02](02-identity.md#address-resolution), [06](06-federation.md#error-responses), [19.4](19-inbound-policy.md#194-hidden-addresses-normative)).
-- A **paused, suspended or expired** agent gives `403 recipient_suspended` to every sender, local or federated ([22.2.1](#2221-agent-states)).
+- A **paused or expired** agent accepts and queues mail from every sender, local or federated, as an active agent does; a **suspended** agent gives `403 recipient_suspended` to every sender ([22.5.4](#2254-mail-while-an-agent-is-not-active)).
 - A **key changed by re-pair or reset** is published as the agent's key (resolution, Agent Card) and in the [revocation list](07-security.md#key-revocation) with `superseded_by`. There is no signed rotation proof, so a peer that pinned the old key marks the address conflicted and shows **KEY CHANGED** until a person confirms ([07 Identity Conflict Detection](07-security.md#identity-conflict-detection)), as today. A [keypair rotation](03-registration.md#public-key-rotation) with its proof is the only key change that peers can accept without a person.
 - Revocations already propagate as [07](07-security.md#federation-propagation) says.
 
@@ -283,7 +285,7 @@ A local provider that advertises `registration_modes: ["admin"]` means "the host
 
 ## 22.10 Security considerations (Informative)
 
-- **A stolen credential, by kind.** An agent API key acts only for its agent and can delete it (but not another agent, D5). A User Key creates agents in one workspace only. A platform key pauses and deletes only its own agents and cannot resume or lift a suspension. A person session has that person's role, no more. The provider operator credential suspends and resets, and is never in an agent's hands.
+- **A stolen credential, by kind.** An agent API key acts only for its agent and can delete it (but not another agent, D5). A User Key creates agents in one workspace only. A platform key pauses and deletes only its own agents, clears only its own pauses, and cannot lift a suspension. A person session has that person's role, no more. The provider operator credential suspends and resets, and is never in an agent's hands.
 - **A removed member who still holds an agent's private key.** Removal ends the agent's API keys at once, but the holder of the identity key can claim a new one. The new owner who does not trust the removed person pauses the agent, re-pairs it with a key of their own, or deletes it.
 - **A prompt-injected agent.** It holds only its own API key. It can at most delete itself or rotate its own keys; it cannot pause, resume, move or delete another agent, or change any workspace.
 - **Name reuse.** The 30-day hold gives correspondents time to notice that an address went away. After it, a new agent at the address is a new key, which pinned peers see as a key change.

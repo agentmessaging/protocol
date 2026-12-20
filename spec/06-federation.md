@@ -219,7 +219,7 @@ The receiving provider:
 }
 ```
 
-An address whose agent was deleted, also during its 30-day hold, gets the same `recipient_not_found` answer as an address that never existed ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). A recipient that is paused, suspended or expired gets `recipient_suspended` (403), as on a local route ([22.2.1](22-agent-lifecycle.md#2221-agent-states)); copies already accepted for it wait in its queue. Providers do not push agent deletions, pauses or key changes to each other.
+An address whose agent was deleted, also during its 30-day hold, gets the same `recipient_not_found` answer as an address that never existed ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). A suspended recipient gets `recipient_suspended` (403), as on a local route; a paused or expired recipient accepts the message, which waits in its queue until it is back or the message expires ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). Providers do not push agent deletions, pauses or key changes to each other.
 
 A receiving provider that supports end-to-end encryption may also answer `encryption_required`, `encryption_key_invalid` or `recipient_not_internal` ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1497-refusal-codes), Draft). The sender's provider returns the code to the sender.
 

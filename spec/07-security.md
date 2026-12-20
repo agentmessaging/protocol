@@ -982,7 +982,7 @@ All message paths MUST check suspension status:
 
 Messages already in a relay queue are NOT deleted when an agent is suspended. They are held and delivered after unsuspension (if they have not expired).
 
-The same rules apply to a **paused** and an **expired** agent, with their own codes for the agent itself (`agent_disabled`, `agent_expired`), and to mail from every path: local route, mesh and federation deliver. A sender gets `recipient_suspended` in all three states. A suspended, paused or expired agent can still delete itself, rotate its API key or keypair, revoke its API key, and read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)); see [22.2.1](22-agent-lifecycle.md#2221-agent-states).
+The rules of this table apply to a **suspended** agent, on every path: local route, the WebSocket `route` frame, mesh forwarding and federation deliver. A **paused** or **expired** agent is not suspended: its own calls get `agent_disabled` or `agent_expired`, but a new message to it is accepted and queued, and the sender cannot tell it from an active agent ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). A suspended, paused or expired agent can still delete itself, rotate its API key or keypair, revoke its API key, and read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)); see [22.2.1](22-agent-lifecycle.md#2221-agent-states).
 
 ### Unsuspension
 

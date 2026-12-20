@@ -316,6 +316,8 @@ When WebSocket and webhook both fail, messages go to the relay queue.
 | Max messages | 1000 per agent |
 | Storage | Temporary (not persistent backup) |
 
+The TTL and the limit also bound the mail kept for an agent that is paused, expired or suspended ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)): it is not pushed meanwhile, and a copy that reaches its TTL ends as for any agent.
+
 > **Note:** Relay queues MAY be keyed by agent name (local part) or full address. Providers SHOULD normalize to agent name for consistent lookup, especially when the agent has not yet registered a full address.
 
 > **Attachments:** `provider` attachment download URLs MUST remain valid for at least the relay queue TTL (7 days). When a relay message expires, the provider MAY delete the associated attachment files.

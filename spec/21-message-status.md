@@ -89,7 +89,7 @@ For a detection hold the status answer MUST NOT reveal any detection detail ([07
 |-------|--------|---------|
 | The recipient's relay queue is full ([05](05-routing.md#queue-characteristics), 1000 per agent) when a copy accepted earlier has to be queued (for example after the webhook retries of 05). A queue that is already full at route time is a route refusal, with the provider's route error; this section defines no route code for it | `failed` | `recipient_queue_full` |
 | The recipient is deregistered or deleted, or its tenant is deleted, while the copy waits ([03](03-registration.md#deregistration)) | `failed` | `recipient_not_found` |
-| The recipient is paused, suspended or expired ([22.2.1](22-agent-lifecycle.md#2221-agent-states)) while the copy waits ([07](07-security.md#behavior-when-suspended)) | stays `queued` (07 holds the copy); then `delivered` or `expired` | - |
+| The recipient is paused, suspended or expired ([22.2.1](22-agent-lifecycle.md#2221-agent-states)) while the copy waits, or the message was sent to a paused or expired recipient, which accepts and queues it ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)) | stays `queued` (the copy is held, not pushed); then `delivered` or `expired` | - |
 | An administrator of the provider or of the recipient's tenant removes the copy (other than a copy kept aside under 19.3.7, below) | `failed` | `message_removed` |
 | The provider stops trying to deliver or forward before `expires_at` | `failed` | `delivery_failed` |
 

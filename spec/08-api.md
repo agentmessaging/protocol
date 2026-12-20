@@ -834,7 +834,7 @@ Response: 200 OK
 
 | Field | Meaning | Who may ([22.5](22-agent-lifecycle.md#225-agents-normative)) |
 |-------|---------|------------|
-| `disabled` | `true` pauses; `false` resumes (ends every pause) | Pause: agent owner, workspace owner, admin, assignee. Resume: agent owner, workspace owner, admin |
+| `disabled` | `true` pauses; `false` resumes | Pause: agent owner, workspace owner, admin, assignee. Resume: the agent owner, workspace owner or an admin clears every pause; the assignee clears only its own pause ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) |
 | `expires_at` | End date, RFC 3339 UTC in the future, or `null` for none. After expiry, a later date or `null` renews | Set or change: the agent owner. Renew after expiry: agent owner, workspace owner, admin |
 | `owner_id` | The new agent owner: a member or admin of the workspace | Workspace owner, admin |
 | `for_user_id` | The assignee: the workspace owner, a member, or `null` | Agent owner, workspace owner, admin |
@@ -1301,7 +1301,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `key_revoked` | 403 | Message signed with a revoked public key |
 | `duplicate_idempotency_key` | 409 | Idempotency key was already used with a different request |
 | `agent_suspended` | 403 | The agent is suspended by the provider: its own calls (sending included), except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature |
-| `recipient_suspended` | 403 | The recipient is paused, suspended or expired (not distinguished), or its workspace is turned off; on route, WebSocket, mesh and federation deliver alike ([22.2](22-agent-lifecycle.md#222-states-normative)) |
+| `recipient_suspended` | 403 | The recipient is suspended by the provider, or its workspace is turned off; on route, WebSocket, mesh and federation deliver alike. A paused or expired recipient is not refused: the message is queued ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)) |
 | `tenant_off` | 403 | The workspace is turned off: every write is refused except turning it on and deleting it ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)) |
 | `recipient_not_allowed` | 403 | Sender's communication policy does not allow messaging this recipient |
 | `sender_not_accepted` | 403 | The recipient does not accept messages from this sender: tenant inbound policy or the recipient's own rules, never says which (route and federation deliver, [19](19-inbound-policy.md#1935-the-refusal)) |
