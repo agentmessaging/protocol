@@ -128,6 +128,21 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | `4001` only for a key known to be bad; `1011` when the key cannot be checked; `1008` on auth timeout | [16 - Tenant Notify](16-tenant-notify.md#1631-close-codes) |
 | Medium | `notify.auth` rate limited per client address (from trusted proxies); notify-key endpoints per caller | [16 - Tenant Notify](16-tenant-notify.md#166-rate-limits-normative) |
 
+## 11. Device approval (only if `device-approval:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Every poll is signed with the request's public key over the provider's own host, and its `timestamp_ms` only increases; a device code alone learns and collects nothing | [17 - Device Approval](17-device-approval.md#1742-processing) |
+| Critical | The agent is created and its API key issued only at a signed collect, atomically; a repeat collect replaces the key, never adds one | [17 - Device Approval](17-device-approval.md#1743-approved) |
+| Critical | The API key, device code and poll signature are never logged in a usable form | [17 - Device Approval](17-device-approval.md#1742-processing) |
+| Critical | Approval needs a signed-in person and an explicit `POST` with CSRF protection; opening the link approves nothing | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| High | The approval page shows agent name, runtime, key fingerprint, user code and request origin, escaped | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| High | Device codes stored only as a hash, never in a URL; requests live at most 15 minutes | [17 - Device Approval](17-device-approval.md#172-create-a-device-request-normative) |
+| High | At collect, the approving person's account is still active and may still register agents in the tenant; otherwise the request becomes `denied` | [17 - Device Approval](17-device-approval.md#1743-approved) |
+| High | No credential other than a signed-in person's session approves: not an agent, User, notify, platform, administrative, federation or mesh key, nor a registration code | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| High | The flow never re-registers an existing name | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| Medium | Wrong user-code entries limited per person and IP; pending requests capped per IP, never per public key | [17 - Device Approval](17-device-approval.md#176-rate-limits-normative) |
+
 ## 12. Registration codes (only if `registration-code:v1` is advertised)
 
 | Severity | Item | Reference |
@@ -144,20 +159,29 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | A `proof` for a name that does not exist creates nothing (`401 invalid_proof`), so recovery never leaves an agent without an owner | [18 - Registration Codes](18-registration-codes.md#186-proof-requests-without-a-code-normative) |
 | Medium | Minters can revoke unused codes, and are told when a code registers an agent | [18 - Registration Codes](18-registration-codes.md#187-security-normative) |
 
-## 11. Device approval (only if `device-approval:v1` is advertised)
+## 13. Inbound policy (only if `inbound-policy:v1` is advertised)
 
 | Severity | Item | Reference |
 |----------|------|-----------|
-| Critical | Every poll is signed with the request's public key over the provider's own host, and its `timestamp_ms` only increases; a device code alone learns and collects nothing | [17 - Device Approval](17-device-approval.md#1742-processing) |
-| Critical | The agent is created and its API key issued only at a signed collect, atomically; a repeat collect replaces the key, never adds one | [17 - Device Approval](17-device-approval.md#1743-approved) |
-| Critical | The API key, device code and poll signature are never logged in a usable form | [17 - Device Approval](17-device-approval.md#1742-processing) |
-| Critical | Approval needs a signed-in person and an explicit `POST` with CSRF protection; opening the link approves nothing | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
-| High | The approval page shows agent name, runtime, key fingerprint, user code and request origin, escaped | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
-| High | Device codes stored only as a hash, never in a URL; requests live at most 15 minutes | [17 - Device Approval](17-device-approval.md#172-create-a-device-request-normative) |
-| High | At collect, the approving person's account is still active and may still register agents in the tenant; otherwise the request becomes `denied` | [17 - Device Approval](17-device-approval.md#1743-approved) |
-| High | No credential other than a signed-in person's session approves: not an agent, User, notify, platform, administrative, federation or mesh key, nor a registration code | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
-| High | The flow never re-registers an existing name | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
-| Medium | Wrong user-code entries limited per person and IP; pending requests capped per IP, never per public key | [17 - Device Approval](17-device-approval.md#176-rate-limits-normative) |
+| Critical | Settings changed only by the tenant owner or an administrator, or by a platform key in scope through `PUT /v1/platform/tenants/{tenant}` only; never an agent key, a User Key (`uk_`) or a notify key, and a platform key gets `401` on `/v1/tenants/{tenant}/settings` | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
+| Critical | Federated senders match `approved_senders` or contacts only after the provider signature verifies and the sender domain equals or is under the `X-AMP-Provider` domain | [19 - Inbound Policy](19-inbound-policy.md#1932-federated-and-mesh-senders) |
+| Critical | Tenant membership comes from provider records (person accounts with a role; agents whose creator still has one), never from the address | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
+| Critical | Contacts count only while a person with authority over the recipient stands behind them (creator only while a member), never through the agent's own key or a User Key | [19 - Inbound Policy](19-inbound-policy.md#1931-who-the-rule-accepts) |
+| Critical | Anything that arrives by federation deliver, or by a mesh path that is not Host-Authenticated, is an outsider whatever its `from`, even in the provider's own domain | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
+| High | The tenant rule runs on route, federated delivery, mesh forwarding and resolve, before every check that depends on the recipient | [19 - Inbound Policy](19-inbound-policy.md#1934-order-of-checks) |
+| High | A hidden refusal is identical to an unknown address (status, body, headers) on route, federation deliver, resolve and the WebSocket error frame; unknown tenant and unknown name answer the same | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
+| High | A hidden refusal is recorded like an unknown address everywhere the sender's tenant can see, including risk scores and message status | [19 - Inbound Policy](19-inbound-policy.md#196-records-normative) |
+| High | A policy read failure fails closed with `5xx`, never `sender_not_accepted` | [19 - Inbound Policy](19-inbound-policy.md#1934-order-of-checks) |
+| High | Own-provider notices are recognised by origin, never by `from`; inbound messages never count as the provider's own | [19 - Inbound Policy](19-inbound-policy.md#1933-replies-and-provider-notices) |
+| High | The tenant rule and the recipient's own rules are applied again at every hand-over of a copy not yet received; a refused copy is kept aside until expiry (never deleted, never recalled once handed over); automatic release only by a change within 24 h, later only by an owner or administrator for selected copies (logged), never by a platform key | [19 - Inbound Policy](19-inbound-policy.md#1937-accepted-messages) |
+| High | `sender_not_accepted` never says which rule refused | [19 - Inbound Policy](19-inbound-policy.md#1935-the-refusal) |
+| High | `approved_senders` matching uses only DNS or HTTPS well-known discovery for the provider key, never the registry, a stale cache or `.local` | [19 - Inbound Policy](19-inbound-policy.md#1932-federated-and-mesh-senders) |
+| High | Roles are granted explicitly; holding a User Key or owning agents is not a role; no advertising without recorded roles | [19 - Inbound Policy](19-inbound-policy.md#192-who-is-in-the-tenant-normative) |
+| High | Registration: a caller without tenant access gets `403 tenant_access_denied` whatever the name (the agent itself and the provider administrator excepted); a proof is checked before any other name or key check with exactly one signature verification (random dummy key when there is no match), so a failed proof and a proof for a missing name get the same `401 invalid_proof` in the same time; registration rate limited per client address | [19 - Inbound Policy](19-inbound-policy.md#194-hidden-addresses-normative) |
+| Medium | Visible refusals do not count as `blocked` in the sender's risk score | [19 - Inbound Policy](19-inbound-policy.md#196-records-normative) |
+| Medium | Public suffixes refused as `approved_senders` entries; unknown settings fields refused | [19 - Inbound Policy](19-inbound-policy.md#1911-approved-list-entries) |
+| Medium | Settings changes logged (who, when, old and new values) and take effect on every node within 60 s | [19 - Inbound Policy](19-inbound-policy.md#195-settings-endpoint-normative) |
+| Medium | Settings endpoint rate limited per caller | [19 - Inbound Policy](19-inbound-policy.md#1910-rate-limits-normative) |
 
 ---
 

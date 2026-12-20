@@ -334,4 +334,4 @@ Error bodies use the [standard format](08-api.md#error-format). `invalid_registr
 
 ---
 
-Previous: [17 - Device Approval](17-device-approval.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [17 - Device Approval](17-device-approval.md) | Next: [19 - Tenant Inbound Policy](19-inbound-policy.md)

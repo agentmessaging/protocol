@@ -101,6 +101,8 @@ When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first 
 
 When `"registration-code:v1"` is listed, `POST /v1/register` accepts a one-time registration code (`amp_(live|test)_rc_`) as its bearer credential: one tenant, one registration, at most 15 minutes, optionally pinned to one public key, never for an existing name. The provider SHOULD also let a signed-in person mint and revoke codes (`/v1/auth/registration-codes`) (see [18 - Registration Codes](18-registration-codes.md), Draft).
 
+When `"inbound-policy:v1"` is listed, the provider applies a tenant-wide inbound rule (`inbound`, `approved_senders`, `discoverable`) on local route, WebSocket route, federated delivery, mesh forwarding and resolution, before every check that depends on the recipient, and again at every hand-over of a queued copy; refuses with `403 sender_not_accepted` or, for a hidden recipient refusing that sender, with exactly its answer for an unknown address (`404 recipient_not_found`); and serves `GET` and `PATCH /v1/tenants/{tenant}/settings` (see [19 - Tenant Inbound Policy](19-inbound-policy.md), Draft).
+
 When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
 ### Registration
@@ -148,7 +150,7 @@ Response: 201 Created
 }
 ```
 
-For a name that already exists, the public key alone is not enough. The request is accepted only from the agent itself (its API key, or a `proof` of possession of the registered key), or from an administrator with `"reset": true`. Otherwise the provider answers `401 proof_required` (same key) or `409 name_taken` (another key). See [03 - Registration](03-registration.md#registering-an-existing-name-normative).
+For a name that already exists, the public key alone is not enough. The request is accepted only from the agent itself (its API key, or a `proof` of possession of the registered key), or from an administrator with `"reset": true`. Otherwise the provider answers `401 proof_required` (same key) or `409 name_taken` (another key) (a provider that advertises `inbound-policy:v1` may answer `403 tenant_access_denied` first, [19.4](19-inbound-policy.md#194-hidden-addresses-normative)). See [03 - Registration](03-registration.md#registering-an-existing-name-normative).
 
 On a provider that advertises `registration-code:v1`, the bearer may be a registration code; such a request never re-registers an existing name (`409 name_taken`). See [18 - Registration Codes](18-registration-codes.md#185-registering-with-a-code-normative).
 
@@ -1146,7 +1148,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_field` | 400 | Field validation failed |
 | `unauthorized` | 401 | Missing or invalid API key |
 | `proof_required` | 401 | The name is registered with this key; prove possession of it ([03](03-registration.md#registering-an-existing-name-normative)) |
-| `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used; with `registration-code:v1`, also a proof for a name that does not exist ([18.6](18-registration-codes.md#186-proof-requests-without-a-code-normative)) |
+| `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used; with `registration-code:v1` or `inbound-policy:v1`, also a proof for a name that does not exist ([18.6](18-registration-codes.md#186-proof-requests-without-a-code-normative), [19.4](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `invalid_registration_code` | 401 | Registration code is malformed, unknown, expired, used, revoked or past its attempt cap, the key does not match its pin, or its minter may no longer add agents (not distinguished) ([18](18-registration-codes.md#1812-errors-normative)) |
 | `invalid_nonce` | 401 | Claim-key nonce is unknown, expired, already used, or issued for another address ([15](15-claim-key.md#156-errors-normative)) |
 | `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished); device-approval poll signature does not verify ([17](17-device-approval.md#177-errors-normative)) |
@@ -1180,6 +1182,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `agent_suspended` | 403 | Sender agent is currently suspended; on claim key, the agent is suspended (only after a valid signature) |
 | `recipient_suspended` | 403 | Recipient agent is currently suspended |
 | `recipient_not_allowed` | 403 | Sender's communication policy does not allow messaging this recipient |
+| `sender_not_accepted` | 403 | The recipient does not accept messages from this sender: tenant inbound policy or the recipient's own rules, never says which (route and federation deliver, [19](19-inbound-policy.md#1935-the-refusal)) |
+| `recipient_not_found` | 404 | No agent or person has this address (route, federation deliver, resolve; on the WebSocket `error` frame only where `inbound-policy:v1` is advertised, otherwise `invalid_recipient`); with `inbound-policy:v1`, also a hidden recipient refusing this sender, answered identically ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `message_quarantined` | 202 | Message accepted but held for security review or for approval required by provider policy |
 | `quarantine_expired` | 410 | Quarantine entry has expired and can no longer be approved |
 | `quarantine_decided` | 409 | Quarantine entry was already approved or rejected |
@@ -1213,6 +1217,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `notify.auth` (WebSocket) | 10/min per client address (example, [16.6](16-tenant-notify.md#166-rate-limits-normative)) |
 | `POST /v1/tenants/{tenant}/notify-keys` | 10/min per caller (example) |
 | `GET`, `DELETE /v1/tenants/{tenant}/notify-keys` | 30/min per caller (example) |
+| `PATCH /v1/tenants/{tenant}/settings` | 10/min per caller (example, [19.10](19-inbound-policy.md#1910-rate-limits-normative)) |
+| `GET /v1/tenants/{tenant}/settings` | 30/min per caller (example) |
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |
