@@ -169,7 +169,7 @@ Providers SHOULD implement owner authentication for agent registration (see [03 
 - **Accountability**: Trace agents to human operators
 - **Management**: Owners can list, update, delete their agents
 
-The **User Key pattern** (`uk_<encoded_owner_id>`) is the RECOMMENDED approach for AI agent self-registration. Agents receive this key from their owner (via config, environment, or prompt) and include it when registering.
+The **User Key pattern** (`uk_<random>`, a secret for one workspace, [03](03-registration.md#user-key-format)) is the RECOMMENDED approach for AI agent self-registration. Agents receive this key from their owner (via config, environment, or prompt) and include it when registering.
 
 ### Registration Without Owner Auth
 
@@ -178,7 +178,7 @@ If owner authentication is not implemented, providers MUST implement alternative
 - **Tenant verification**: Require proof of domain ownership
 - **Invite-only**: Require invite codes from existing members
 - **Rate limiting**: Limit registrations per IP/source
-- **Manual approval**: Require admin approval for new agents
+- **Manual approval**: Require admin approval for new agents: [device approval](17-device-approval.md) in which only workspace admins may approve ([22.1](22-agent-lifecycle.md#221-actors-normative))
 
 ## API Authentication
 
@@ -202,8 +202,9 @@ Authorization: Bearer amp_live_sk_abc123...
 
 - API keys are hashed (bcrypt) before storage
 - Keys are shown only once at registration
-- Rotation invalidates old key after 24 hours
-- Revocation is immediate
+- After rotation the old key stays valid for a provider-defined time from 0 to 24 hours, and `previous_key_valid_until` is the true end ([03](03-registration.md#key-rotation))
+- Revocation is immediate, and ends only the API key ([03](03-registration.md#key-revocation))
+- A claim, a re-registration, an administrator reset and a re-pair end every earlier API key of the agent at once ([22.6.1](22-agent-lifecycle.md#2261-lost-keys))
 
 ## Webhook Security
 
@@ -636,7 +637,7 @@ When an agent communicates with an address for the first time (no cached key), t
 
 ## Key Revocation
 
-Providers MUST maintain a revocation list of public key fingerprints. When a key is revoked — via `POST /v1/auth/rotate-keys` (which supersedes the old key) or `DELETE /v1/auth/revoke-key` — the old key fingerprint is added to the revocation list.
+Providers MUST maintain a revocation list of public key fingerprints. When an identity key is replaced or ends, its fingerprint is added to the revocation list: at a keypair rotation (`POST /v1/auth/rotate-keys`, reason `key_rotation`), an [administrator reset](03-registration.md#administrator-reset) (`admin_action`), a [re-pair](17-device-approval.md#1712-re-pairing-an-existing-agent-normative) (`owner_re_pair`) and a deletion ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold), `agent_deregistered`). `DELETE /v1/auth/revoke-key` revokes an **API key** only; it adds nothing to this list ([03](03-registration.md#key-revocation)).
 
 ### Requirements
 
@@ -664,7 +665,7 @@ Each revocation entry contains:
 | `fingerprint` | string | SHA-256 fingerprint of the revoked public key |
 | `agent_address` | string | Address of the agent whose key was revoked |
 | `revoked_at` | string | ISO 8601 timestamp of revocation |
-| `reason` | string | Reason for revocation: `key_compromise`, `key_rotation`, `agent_deregistered`, `admin_action` |
+| `reason` | string | Reason for revocation: `key_compromise`, `key_rotation`, `agent_deregistered`, `admin_action`, `owner_re_pair` |
 | `superseded_by` | string | Fingerprint of the replacement key, or `null` if no replacement (e.g., deregistration) |
 
 ### Federation Propagation
@@ -940,9 +941,12 @@ A suspended agent cannot send or receive messages. Suspension provides a kill sw
 
 ### Who Can Suspend
 
-- **Provider admins** — manual suspension via API
-- **Tenant admins** — manual suspension of agents within their tenant
-- **Automated systems** — risk scoring (see below) can trigger auto-suspension
+Only the **provider** suspends, and only the provider lifts a suspension ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)):
+
+- **The provider operator** — manual suspension via API, with the provider operator credential ([08](08-api.md#agent-suspension-provider-operator)), for example for billing or abuse
+- **Automated systems** of the provider — risk scoring (see below) can trigger auto-suspension
+
+A workspace owner or admin, an agent owner and a platform key cannot suspend or lift a suspension. They **pause** an agent instead ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)).
 
 ### Suspension Record
 
@@ -961,7 +965,7 @@ A suspended agent cannot send or receive messages. Suspension provides a kill sw
 | `agent_id` | string | The suspended agent's ID |
 | `suspended_at` | string | ISO 8601 timestamp of suspension |
 | `reason` | string | Reason for suspension (e.g., `suspicious_activity`, `automated_risk_threshold`, `admin_action`) |
-| `suspended_by` | string | Who initiated the suspension: `system`, admin agent ID, or tenant admin ID |
+| `suspended_by` | string | Who initiated the suspension: `system`, or an identifier of the provider operator |
 | `expires_at` | string | ISO 8601 expiration timestamp; `null` for indefinite suspension |
 
 ### Behavior When Suspended
@@ -978,9 +982,11 @@ All message paths MUST check suspension status:
 
 Messages already in a relay queue are NOT deleted when an agent is suspended. They are held and delivered after unsuspension (if they have not expired).
 
+The same rules apply to a **paused** and an **expired** agent, with their own codes for the agent itself (`agent_disabled`, `agent_expired`), and to mail from every path: local route, mesh and federation deliver. A sender gets `recipient_suspended` in all three states. A suspended, paused or expired agent can still delete itself, rotate its API key or keypair, revoke its API key, and read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)); see [22.2.1](22-agent-lifecycle.md#2221-agent-states).
+
 ### Unsuspension
 
-- **Manual:** Admin calls `POST /v1/agents/{agent_id}/unsuspend` (see [08 - API](08-api.md)).
+- **Manual:** The provider operator calls `POST /v1/agents/{agent_id}/unsuspend` (see [08 - API](08-api.md#unsuspend-agent)).
 - **Automatic:** When `expires_at` passes, the suspension is lifted. Providers MUST check `expires_at` on every request rather than relying on a background job.
 
 ## Risk Scoring

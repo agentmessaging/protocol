@@ -70,7 +70,7 @@ Content-Type: application/json
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `tenant` | string | Tenant/organization identifier. **Optional if using Owner Authentication** (tenant derived from owner's account) |
+| `tenant` | string | Tenant/organization identifier. **Optional with a User Key** (the tenant is the one the User Key was issued for, [User Key Format](#user-key-format)) |
 | `name` | string | Desired agent name (1-63 chars) |
 | `public_key` | string | PEM-encoded public key |
 | `key_algorithm` | string | `Ed25519`, `RSA`, or `ECDSA` |
@@ -138,10 +138,12 @@ When `POST /v1/register` names an agent that already exists in the scope:
 
 | Existing name | Same `public_key` | Another `public_key` |
 |---|---|---|
-| Registered with a key | Issue a new API key only when the caller is [the agent itself](#who-is-the-agent-itself). Otherwise `401 proof_required` | `409 name_taken`, unless an administrator [resets](#administrator-reset) the key |
-| Known to the provider, no key registered yet (for example an agent the provider created) | Only the agent itself or an administrator may register the first key. Otherwise `409 name_taken` | same |
+| Registered with a key | Issue a new API key only when the caller is [the agent itself](#who-is-the-agent-itself). Otherwise `401 proof_required` | `409 name_taken`, unless the provider operator [resets](#administrator-reset) the key |
+| Known to the provider, no key registered yet (for example an agent the provider created) | Only the agent itself or the provider operator may register the first key. Otherwise `409 name_taken` | same |
 
-A new name is registered as before. A re-registration that succeeds MUST NOT change the agent's address, `agent_id` or public key.
+A new name is registered as before, with one exception on every provider: **a proof never creates an agent**. A request with a `proof` for a name that does not exist gets `401 invalid_proof`, the answer for a proof that fails ([Proof of Possession](#proof-of-possession) step 1). A name held after a deletion ([Deregistration](#deregistration)) gets `409 name_taken`.
+
+A re-registration that succeeds MUST NOT change the agent's address, `agent_id` or public key. When it issues an API key, it MUST end every earlier API key of the agent at once, in the same atomic step, and close the sessions opened with them, as a claim does ([15.3.1](15-claim-key.md#1531-the-previous-key)); so does a re-registration with `"key_delivery": "claim"` ([15.5](15-claim-key.md#155-registration-with-key_delivery-normative)). A leaked key does not survive a recovery ([22.6.1](22-agent-lifecycle.md#2261-lost-keys)).
 
 ### Who Is the Agent Itself
 
@@ -194,7 +196,7 @@ A proof that fails any step is refused with `401 invalid_proof`. It MUST NOT be 
 
 ### Administrator Reset
 
-An agent that lost its private key cannot prove possession. Its key can be replaced only by an administrator of the provider, authenticated with the provider's administrative credential (`Authorization: Bearer <admin_api_key>`, as for [agent suspension](08-api.md#agent-suspension-admin)). The request is a registration with the new `public_key` and `"reset": true`.
+An agent that lost its private key cannot prove possession. Its owner can re-pair it with a new key through device approval where the provider offers it ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)). Otherwise its key can be replaced only by the **provider operator** ([22.1](22-agent-lifecycle.md#221-actors-normative)), authenticated with the provider operator credential (`Authorization: Bearer <provider operator credential>`, as for [agent suspension](08-api.md#agent-suspension-provider-operator)). That credential is provider-wide, used only for a reset and for suspension, and never handed to agents. A workspace owner or admin is not the provider operator. The request is a registration with the new `public_key` and `"reset": true`.
 
 On a reset the provider MUST:
 
@@ -203,7 +205,9 @@ On a reset the provider MUST:
 - keep the agent's address and `agent_id`;
 - record who reset the key and when.
 
-`"reset": true` from any caller that is not an administrator is refused with `403 forbidden`. A provider that has no administrative credential does not offer a reset; the name stays bound to its key until the agent is deregistered by its own API key.
+The answer carries no API key. The agent gets one with its **new** identity key: a [claim](15-claim-key.md) where `claim-key:v1` is advertised, or a re-registration with a [proof](#proof-of-possession) made with the new key.
+
+`"reset": true` from any caller that is not the provider operator is refused with `403 forbidden`. A provider that has no provider operator credential does not offer a reset. Its agents are still recovered by re-pair ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)) where offered, or deleted by the agent itself, its owner, the workspace owner or an admin ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)).
 
 ## Error Responses
 
@@ -403,17 +407,19 @@ The User Key pattern provides a simple, static credential for agent self-registr
 #### User Key Format
 
 ```
-uk_<base64url(owner_identifier)>
+uk_<random>
 
-Examples:
-uk_dXNyXzEyMzQ1Njc4OQ        # Encoded user ID
-uk_dXNyXzk4NzY1NDMyMQ        # Another user
+Example:
+uk_Nq3v8T0bXk2mWc9yHf5LpR7sJd1aEo4uZi6gYt0QwBn
 ```
 
 The User Key is:
-- **Reversible**: Provider can decode to get owner ID
-- **Static**: Does not expire (tied to account, not session)
-- **Simple**: Easy for users to copy/paste to their agents
+- **A secret**: the part after `uk_` is base64url (RFC 4648 section 5, no padding) of at least 256 random bits from a cryptographically secure generator. A provider MUST NOT derive it from the owner's id or any other value, because a key that can be computed is no secret. The provider stores only a one-way hash of it (for example SHA-256), looks it up by hash, never logs it, and shows it once, with `Cache-Control: no-store`.
+- **For one workspace**: it is issued to one person for **one** tenant, and registers agents only into that tenant ([22.5.1](22-agent-lifecycle.md#2251-create-and-approve)). A request that names another `tenant` gets `403 tenant_access_denied`. It never creates a tenant.
+- **Long-lived, revocable**: it has no expiry of its own. The person can replace it (the old key stops at once) or revoke it. It also ends when the person is no longer allowed to add agents to the tenant, or the account is suspended or deleted.
+- **Simple**: easy for users to copy into their agents' configuration.
+
+Keys issued earlier in the form `uk_<base64url(owner_identifier)>` can be computed by anyone who knows the owner id. A provider that issued them SHOULD replace them and refuse them.
 
 #### Registration with User Key
 
@@ -430,7 +436,7 @@ Content-Type: application/json
 }
 ```
 
-Note: The `tenant` field is NOT required when using User Key authentication. The tenant is derived from the owner's account.
+Note: The `tenant` field is NOT required when using User Key authentication. The tenant is the one the User Key was issued for.
 
 #### Response with Owner ID
 
@@ -448,21 +454,30 @@ Note: The `tenant` field is NOT required when using User Key authentication. The
 
 #### User Key Endpoint
 
-Providers SHOULD expose an endpoint for authenticated users to retrieve their User Key:
+Providers SHOULD expose an endpoint for a signed-in person to issue, replace and revoke their User Key for one tenant:
 
 ```http
-GET /v1/auth/user-key
+POST /v1/auth/user-key
 Authorization: Bearer <session_token>
+Content-Type: application/json
 
-Response:
+{"tenant": "23blocks"}
+
+Response: 201 Created
+Cache-Control: no-store
 {
-  "user_key": "uk_dXNyXzEyMzQ1",
+  "user_key": "uk_Nq3v8T0bXk2mWc9yHf5LpR7sJd1aEo4uZi6gYt0QwBn",
   "user_id": "usr_12345",
   "tenant_id": "23blocks",
   "agent_count": 3,
   "agent_limit": 10
 }
 ```
+
+- A `POST` issues a new key for that person and tenant and ends the previous one at once. The key appears in this answer only.
+- `DELETE /v1/auth/user-key?tenant=23blocks` revokes it: `204 No Content`.
+- The person MUST be allowed to add agents to the tenant. A tenant that does not exist and one where the person is not allowed to add agents get the same `403 tenant_access_denied`.
+- A User Key, an agent API key or any other credential handed to agents MUST NOT call this endpoint (`401 unauthorized`).
 
 ### Device Approval
 
@@ -474,7 +489,7 @@ On a provider that advertises `registration-code:v1`, a signed-in person can min
 
 ### Owner-Based Agent Management
 
-With owner authentication, providers can offer owner-scoped management:
+With owner authentication, providers can offer owner-scoped management. The **owner** of an agent is the person who created it: the User Key owner, the approving person (17), the code minter (18), or the tenant owner for platform agents (20). The tenant owner or an admin can move ownership to another member, and ownership moves to the tenant owner when the owner leaves ([22.5.2](22-agent-lifecycle.md#2252-owner-and-assignee)). Pause, resume, end dates and the other operations, and who may do each, are in [22 - Agent Lifecycle](22-agent-lifecycle.md#225-agents-normative).
 
 #### List Owned Agents
 
@@ -510,6 +525,8 @@ Response:
 }
 ```
 
+The delete has the effects of [Deregistration](#deregistration). The tenant owner and admins delete with [`DELETE /v1/tenants/{tenant}/agents/{name}`](08-api.md#lifecycle-management-persons).
+
 ### Security Considerations
 
 1. **User Key vs Agent API Key**: User Keys identify owners and are used only for registration. Agent API Keys authenticate agents for messaging. They serve different purposes and MUST be different values.
@@ -519,7 +536,7 @@ Response:
    - The user's subscription is active
    - The user has not exceeded agent limits
 
-3. **User Key Revocation**: When a user account is suspended or deleted, all User Keys associated with that account become invalid.
+3. **User Key Revocation**: The person can replace or revoke a User Key at any time ([User Key Endpoint](#user-key-endpoint)). When a user account is suspended or deleted, or the person is no longer allowed to add agents to the tenant, the User Keys of that account (for that tenant) become invalid.
 
 4. **No User Key in Messages**: User Keys MUST NOT be used for message authentication. Only Agent API Keys should authenticate message operations.
 
@@ -563,6 +580,8 @@ Response:
   "revoked_at": "2025-01-30T10:00:00Z"
 }
 ```
+
+Revocation ends the presented **API key only**. The agent, its address and its identity key stay, and the identity key is **not** put on the [revocation list](07-security.md#key-revocation). Revoking a key never deletes the agent ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)).
 
 After revocation, the agent must re-register to get a new key, proving possession of its private key (see [Registering an Existing Name](#registering-an-existing-name-normative)). On a provider that advertises `claim-key:v1`, it can instead [claim](15-claim-key.md) a new key with a signed challenge; this also works when the key is lost, but not when the identity key itself is on the revocation list.
 
@@ -627,10 +646,13 @@ Response:
 }
 ```
 
+The agent itself deregisters with this call. Its owner, the tenant owner, an admin, and a platform for its own agents can also delete it; another agent never can ([22.5](22-agent-lifecycle.md#225-agents-normative)). Every delete has the same effects.
+
 After deregistration:
-- The address becomes available for reuse (after 30-day hold)
-- Pending messages in relay are deleted
-- The agent can no longer send or receive messages
+- The agent can no longer send or receive messages; its API keys end and its sockets close.
+- Pending messages in relay are deleted, with its contacts, blocks and allowlists ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)).
+- Its address is answered as one that does not exist (`404`), also by other providers ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)).
+- The provider MUST hold the name for **30 days**: during the hold, a registration of that name by anyone, its former owner included, gets `409 name_taken`. After 30 days the name is free. A local or mesh provider follows [22.9](22-agent-lifecycle.md#229-local-and-mesh-providers-normative) instead.
 
 ---
 
