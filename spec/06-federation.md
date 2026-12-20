@@ -96,7 +96,7 @@ _amp._tcp.agents.corp.io. TXT "v=AMP1; endpoint=https://agents.corp.io/api; pubk
 
 ### Method 2: Well-Known URL (Fallback)
 
-If DNS lookup fails, try the well-known endpoint:
+For routing, if the DNS lookup fails, try the well-known endpoint. (For the key that decides trust, see [Caches and Trust](#caches-and-trust-normative).)
 
 ```http
 GET https://agents.corp.io/.well-known/agent-messaging.json
@@ -112,9 +112,9 @@ Response:
 }
 ```
 
-During a key rotation the document MAY also carry `public_keys`, a list of the provider's current public keys (PEM); `public_key` is then one of them ([Provider Key Rotation](#provider-key-rotation)).
+During a key rotation the document MAY also carry `public_keys`, a list of the provider's current public keys (PEM); `public_key` is then one of them, the key the provider signs with now, and `fingerprint` names that key ([Provider Key Rotation](#provider-key-rotation)). A host that serves other parties' provider domains lists them in `hosted_domains` ([Caches and Trust](#caches-and-trust-normative) item 2).
 
-> **Security Note:** The well-known endpoint relies on TLS for authenticity. Unlike DNS TXT records (Method 1), which include the provider's public key fingerprint directly, the well-known endpoint's authenticity depends solely on the TLS certificate of the hosting domain. Providers SHOULD also publish DNS TXT records as a secondary verification mechanism. When both exist, a receiver MUST cross-check them as [Caches and Trust](#caches-and-trust-normative) says: the fingerprints are compared in full, and if they differ, the lookup fails and no key is used.
+> **Security Note:** The well-known endpoint relies on TLS for authenticity. Unlike DNS TXT records (Method 1), which include the provider's public key fingerprint directly, the well-known endpoint's authenticity depends solely on the TLS certificate of the hosting domain. Providers SHOULD also publish DNS TXT records as a secondary verification mechanism. When both exist, a receiver MUST cross-check them key by key as [Caches and Trust](#caches-and-trust-normative) item 3 says, comparing fingerprints in full.
 
 ### Method 3: Central Registry (Bootstrap)
 
@@ -135,12 +135,15 @@ Response:
 
 ### Discovery Priority
 
+This order is for routing only.
+
+
 1. DNS TXT record (authoritative)
 2. Well-known URL (self-hosted)
 3. Central registry (bootstrap)
 4. A cached answer from one of the above, within its TTL ([Caching](#caching))
 
-This order finds an endpoint. The key for a trust decision comes only as [Caches and Trust](#caches-and-trust-normative) says: from the domain's own HTTPS well-known document, never from the central registry or an answer past its TTL.
+The key for a trust decision comes only as [Caches and Trust](#caches-and-trust-normative) says: from the domain's own HTTPS well-known document, never from the central registry or an answer past its TTL.
 
 ### Caching
 
@@ -154,21 +157,26 @@ This order finds an endpoint. The key for a trust decision comes only as [Caches
 
 A provider uses discovery for two things: to find where to send a message (routing), and to get the provider key that decides trust. Trust decisions are: verifying the provider signature of a deliver request ([Provider Authentication](#provider-authentication)), verifying a [provider notice](07-security.md#provider-notices-normative), and matching a federated sender against an inbound policy ([19.3.2](19-inbound-policy.md#1932-federated-and-mesh-senders)). For routing, a provider MAY use any method above and a cached answer within its TTL. For a trust decision:
 
-1. **Configured key first.** An allowlist entry ([Allowlist Configuration](#allowlist-configuration)) MAY pin one or more provider fingerprints. When it does, only those keys verify that provider, and discovery is not used for its key. This serves private federations (internal DNS, a VPN) that have no public discovery.
-2. **The domain's own HTTPS.** Otherwise the keys are those of `https://<domain>/.well-known/agent-messaging.json` (`public_key`, and `public_keys` when present), where `<domain>` is the provider domain itself (the `X-AMP-Provider` domain). A document on another host, such as `api.<domain>`, is not the domain's own discovery, and there is no fallback to it.
-3. **DNS TXT must agree.** When `_amp._tcp.<domain>` has `v=AMP1` records, a key verifies only if its fingerprint equals one of their `pubkey` values, compared in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)). A key the records do not name does not verify.
-4. **`/v1/info` only with DNSSEC.** `/v1/info` at the endpoint a TXT record names ([08](08-api.md#provider-info)) MAY supply the key only when the domain answers `404` for the well-known document and the TXT answer is DNSSEC-validated. Its key must still match a `pubkey`.
+1. **Configured key first.** Operator configuration (for example `provider_keys`, [Allowlist Configuration](#allowlist-configuration)) MAY pin one or more fingerprints for a provider. When it does, only those keys verify that provider, and discovery is not used for its key. A configured pin applies in every trust mode ([Trust Model](#trust-model)), because it only ever narrows which keys verify. This serves private federations (internal DNS, a VPN) that have no public discovery.
+2. **The domain's own HTTPS.** Otherwise the keys are those of `https://<domain>/.well-known/agent-messaging.json` (`public_key`, and `public_keys` when present), where `<domain>` is the provider domain itself (the `X-AMP-Provider` domain). A document on another host, such as `api.<domain>`, is not the domain's own discovery, and there is no fallback to it. The fetch follows **at most one redirect**, only to an `https` URL, and only if the document it reaches lists `<domain>` in `hosted_domains`; otherwise the lookup completes with no key. This lets a host serve a customer's custom domain: the customer's own HTTPS points to the host's document, so the trust anchor stays the custom domain.
+3. **DNS TXT must agree, key by key.** A key is **agreed** when the well-known document lists it and, if `_amp._tcp.<domain>` has `v=AMP1` records, one of their `pubkey` values equals its fingerprint, compared in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)). Only an agreed key verifies. A key that one source lists and the other does not is a **disagreement**, which counts as a lookup failure (item 6), not as a refusal.
+4. **`/v1/info` only with DNSSEC.** `/v1/info` at the endpoint a TXT record names ([08](08-api.md#provider-info)) MAY supply the keys only when the domain answers `404` for the well-known document and the TXT answer is DNSSEC-validated. Its keys must still match a `pubkey`.
 5. **Only current answers.** Answers are used within the TTL of the table above. The key MUST NOT come from the central registry, from an answer past its TTL, or from any other copy kept from an earlier lookup. A `.local` domain never uses discovery ([06a](06a-local-networks.md#the-local-domain)); a mesh host is authenticated by [Host Authentication](06a-local-networks.md#host-authentication-normative).
-6. **A failure is not an absence.** A DNS timeout or `SERVFAIL`, a well-known `5xx`, a TLS failure or a network error is a lookup failure. Only `NXDOMAIN` or an empty answer means there are no TXT records, and only a `404` means there is no well-known document.
-7. **One fresh retry.** Before it refuses a signature that does not verify with a cached key, the receiver fetches the domain's discovery once more, at most once per domain per minute, and checks again with the result.
+6. **A failure is not an absence.** A DNS timeout or `SERVFAIL`, a well-known `5xx`, a TLS failure, a network error and a disagreement (item 3) are lookup failures. Only `NXDOMAIN` or an empty answer means there are no TXT records; only a `404`, or a domain with no address record, means there is no well-known document. A receiver MAY remember a failed lookup for about 60 seconds and answer from that memory.
+7. **One fresh retry.** Before it refuses a signature that does not verify with a cached key, or reports a disagreement, the receiver fetches the domain's discovery once more, at most once per domain per minute, and checks again with the result.
 
-**Answers on a deliver request.** If the lookup cannot be completed (item 6), the receiving provider answers `503 provider_key_unavailable` with `Retry-After` and `retry_after` in the body; the sending provider keeps the message and tries again after that time, as for [`recipient_queue_full`](#error-responses), until its lifetime ends. If the lookup completes but no listed key verifies the signature, a fingerprint does not match, or a value is malformed, the receiving provider answers `403 signature_invalid`. Either way it does not accept the request, so the 19.3.2 rule that a sender with a failed lookup matches no entry does not arise for a deliver request. A provider notice whose key lookup fails or does not verify is `untrusted` ([07](07-security.md#provider-notices-normative)).
+**Answers on a deliver request.**
+
+- `503 provider_key_unavailable`, with `Retry-After` and `retry_after` in the body: the lookup could not be completed or the sources disagree (item 6), also after the one fresh retry, or that retry was not allowed because the domain's budget for the minute is used up. The sending provider keeps the message and tries again after that time, as for [`recipient_queue_full`](#error-responses), until its lifetime ends.
+- `403 signature_invalid`: the lookup completed and the signature does not verify with any agreed key, or the lookup completed with no key at all (for example a domain with only a TXT record and no address record or well-known document, without DNSSEC), or a value is malformed. This is final; the sender does not retry.
+
+Either way the request is not accepted, so the 19.3.2 rule that a sender with a failed lookup matches no entry does not arise for a deliver request. A provider notice whose key lookup fails or does not verify is `untrusted` ([07](07-security.md#provider-notices-normative)).
 
 The **Registry** trust level ([Trust Model](#trust-model)) uses the registry as a list of allowed providers; the key still comes as above. What a cached resolution answer or Agent Card may decide about an **agent** key is in [07 Pins and Caches](07-security.md#pins-and-caches-normative).
 
 ### Provider Key Rotation
 
-A provider that changes its key publishes the new key next to the old one: a second `v=AMP1` TXT record and both keys in `public_keys`. Any listed key verifies. It publishes the new key at least 1 hour (the longest TTL above) before it signs with it, and keeps the old key listed for at least 1 hour after its last use. Receivers that hold a configured fingerprint (item 1) change it by hand.
+A provider that changes its key publishes the new key next to the old one: a second `v=AMP1` TXT record and both keys in `public_keys` (in the well-known document and in `/v1/info`). Any listed key verifies. It publishes the new key at least 1 hour (the longest TTL above) before it signs with it, and keeps the old key listed for at least 1 hour after its last use. Receivers that hold a configured fingerprint (item 1) change it by hand.
 
 This specification has no way to revoke a provider key. A key removed from discovery stays usable by receivers until their cached answers expire (at most 1 hour); a provider whose key is compromised removes it from discovery at once and tells partners that pin its fingerprint.
 
@@ -308,7 +316,7 @@ Providers can configure trust levels:
 }
 ```
 
-`provider_keys` is optional local configuration: it pins the fingerprints that verify a provider, in place of discovery ([Caches and Trust](#caches-and-trust-normative) item 1). The names are illustrative; this is not a wire format.
+`provider_keys` is optional local configuration: it pins the fingerprints that verify a provider, in place of discovery ([Caches and Trust](#caches-and-trust-normative) item 1). It applies in every trust mode, not only `allowlist`, because a configured pin only narrows which keys verify. The names are illustrative; this is not a wire format.
 
 ## Provider Registration
 
