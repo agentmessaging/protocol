@@ -414,7 +414,7 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes) 
 | `unauthorized` | 401 | Missing or invalid platform key; a platform key outside `/v1/platform/`; any other credential under `/v1/platform/` |
 | `forbidden` | 403 | A hand-made agent; a person the platform did not add, or whom the owner made an administrator; a tenant the provider or operator suspended |
 | `seat_limit_reached` | 403 | *New.* No free seat for a new member |
-| `agent_limit_reached` | 403 | *New.* The agent quota for the owner or tenant is full |
+| `agent_limit_reached` | 403 | The agent quota for the owner or tenant is full (also used by [18](18-registration-codes.md#1812-errors-normative)) |
 | `agent_disabled` | 403 | A disabled agent's own call ([20.5.6](#2056-agent-status)) |
 | `recipient_suspended` | 403 | A message to a disabled agent ([20.5.6](#2056-agent-status)) |
 | `not_found` | 404 | No such tenant or tenant outside the scope (one answer), no such agent; every `/v1/platform/` path where the API is off |
@@ -435,4 +435,4 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes) 
 
 ---
 
-Previous: [19 - Tenant Inbound Policy](19-inbound-policy.md) | Next: [21 - Message Status](21-message-status.md)
+Previous: [19 - Tenant Inbound Policy](19-inbound-policy.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
