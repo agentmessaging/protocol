@@ -167,9 +167,9 @@ Content-Type: application/json
 | Field | Required | Description |
 |-------|----------|-------------|
 | `tenant` | Yes | Organization/host identifier |
-| `name` | Yes | Agent name (1-63 chars, alphanumeric + hyphens) |
+| `name` | Yes | Agent name (1-63 chars, alphanumeric + hyphens). A local or mesh provider instead applies the `agent-name` grammar of [02](02-identity.md#address-grammar-abnf), lowercased, to every name that becomes an AMP address, on every path that names one ([22.9](22-agent-lifecycle.md#229-local-and-mesh-providers-normative)). For other providers the difference from 02 is open ([22](22-agent-lifecycle.md#open-questions-informative), C12) |
 | `public_key` | Yes | PEM-encoded Ed25519 public key |
-| `key_algorithm` | Yes | Must be "Ed25519" |
+| `key_algorithm` | Yes | `Ed25519`, for agents this provider registers. It does not limit the keys of federated senders ([02](02-identity.md#supported-algorithms)) |
 | `alias` | No | Human-friendly display name |
 | `metadata` | No | Arbitrary key-value metadata |
 

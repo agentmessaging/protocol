@@ -31,7 +31,7 @@ Sections are marked **Informative** (guidance) or **Normative** (applies to a pr
 - **Roles.** `owner` (one per tenant), `admin` (a tenant administrator: authority over the whole tenant, as in [16.2.3](16-tenant-notify.md#1623-endpoints)) and `member` (a person who uses the tenant through the provider's own interface; provider-defined rights, never authority over the whole tenant, and never access to messages, message metadata or message status of an agent the member did not create). Only the tenant owner makes an administrator, in the provider's own interface; never through a platform key.
 - **Seat.** A member slot. A tenant's number of seats is provider-defined (for example by plan).
 - **Platform agent.** An agent created through [20.5.1](#2051-create-an-agent). Every other agent in a tenant (registered with a User Key (03), device approval (17), a registration code (18), or by hand) is a **hand-made agent**.
-- **Assignee.** The owner or member a platform agent is for (`for_user_id`). A label only: it gives no rights under 03, [13.6](13-person-principals.md#136-authority-normative) or 19.2, and no access to the agent's messages.
+- **Assignee.** The owner or member a platform agent is for (`for_user_id`). A label: it gives the right to pause the agent ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) and no other right under 03, [13.6](13-person-principals.md#136-authority-normative) or 19.2, and no access to the agent's messages.
 - The word "platform" here is unrelated to `scope.platform` (for example `"github"`) in 03 registration.
 
 ## 20.1 Flow (Informative)
@@ -112,7 +112,7 @@ A platform key MUST NOT be able to:
 - modify, re-key, re-point, disable or delete a hand-made agent ([20.5.5](#2055-hand-made-agents)); it MAY list it;
 - publish, replace or revoke an agent's identity key or encryption key ([14.3](14-end-to-end-encryption.md#143-encryption-keys-normative));
 - create or manage person principals ([13](13-person-principals.md)), other than asking for one under [20.2.7](#2027-platform-only-deployments) item 4; it never enrolls, approves or revokes a person's device key ([13.2](13-person-principals.md#132-devices-and-keys-normative));
-- lift a suspension made by the provider or a tenant administrator ([07](07-security.md#agent-suspension)), or clear a disable set by the tenant owner or the assignee ([20.5.6](#2056-agent-status));
+- lift a suspension, which only the provider sets and lifts ([07](07-security.md#agent-suspension)), or clear a pause that the platform did not set (the owner's, an administrator's or the assignee's, [20.5.6](#2056-agent-status));
 - add a tenant administrator, or give anyone the role `admin` ([20.4](#204-members-normative));
 - re-role or remove a person it did not add through [20.4](#204-members-normative), or one whose role the owner has changed since.
 
@@ -132,7 +132,7 @@ On a platform-only deployment the provider MUST:
    - a re-registration of an existing agent by [the agent itself](03-registration.md#who-is-the-agent-itself) (any of 03's three ways: its API key, a valid [proof of possession](03-registration.md#proof-of-possession), or provider-attributed context), or
    - an [administrator reset](03-registration.md#administrator-reset) of an existing agent. A reset for a name that does not exist is a creation and is refused like one.
 
-   Every other request gets `403 registration_closed`: one with a User Key or an invite code, one without a proof, one whose proof fails, one with a valid proof for a name that does not exist, and one with `key_delivery: "claim"` ([15.5](15-claim-key.md#155-registration-with-key_delivery-normative)) for a name that does not exist (a registration that asks for claim delivery is still a registration). The status, body and headers of this answer MUST be the same whether the name does not exist, the name has no registered key, the public key or fingerprint does not match, the proof fails or no proof was sent, so it says nothing about the name.
+   Every other request gets `403 registration_closed`: one with a User Key or an invite code, one without a proof, one whose proof fails, one with a valid proof for a name that does not exist (a proof never creates an agent on any provider, [03](03-registration.md#registering-an-existing-name-normative); here the answer is this one), and one with `key_delivery: "claim"` ([15.5](15-claim-key.md#155-registration-with-key_delivery-normative)) for a name that does not exist (a registration that asks for claim delivery is still a registration). The status, body and headers of this answer MUST be the same whether the name does not exist, the name has no registered key, the public key or fingerprint does not match, the proof fails or no proof was sent, so it says nothing about the name.
 
    **One verification.** Whenever the request carries a proof, the provider MUST run exactly one signature verification, and decide only after it: against the registered key if the name exists, has a registered key and that key's fingerprint equals the fingerprint of `public_key` in the request; otherwise against a dummy key. The dummy key is an Ed25519 key generated at random once (not a fixed or small-order value), and the result of a verification against it is ignored. This replaces the early exit of 03 [Proof of Possession](03-registration.md#proof-of-possession) step 1 on such a deployment, so a mismatch takes as long as a real check.
 
@@ -179,10 +179,12 @@ Answers:
 
 - `201 Created`: the tenant did not exist and was created, in the platform's scope.
 - `200 OK`: the tenant is in the platform's scope and `owner_user_id` equals its owner. Each field sent replaces the stored value; fields left out keep their value. A repeat that changes nothing is also `200`.
-- `409 owner_role_fixed`: the tenant is in the platform's scope and `owner_user_id` is another person. The owner cannot be changed through this API.
+- `409 owner_role_fixed`: the tenant is in the platform's scope and `owner_user_id` is another person. The owner cannot be changed through this API; only the owner's [transfer](22-agent-lifecycle.md#223-workspaces-normative) to an admin changes it.
 - `409 tenant_taken`: the tenant exists outside the platform's scope (another platform's, or made by hand), or the provider reserves the name, including a tenant name deleted in the last 30 days. This holds **even when `owner_user_id` equals the tenant's owner**: the tenant MUST NOT enter the scope by this request. See [20.8](#208-security-and-privacy-considerations-informative) on what this reveals.
 
 Two concurrent `PUT`s for a new name MUST NOT both create it: one gets `201`, the other is handled as a later request.
+
+A platform key does not turn a tenant off, turn it on or delete it: the tenant owner does ([22.3](22-agent-lifecycle.md#223-workspaces-normative)). A `PUT` on a tenant that is turned off gets `403 tenant_off` ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)).
 
 A tenant created with a name that was used before inherits nothing from the earlier tenant: no settings, `approved_senders`, contacts, members or agents. Entries and contacts in other tenants that name its addresses still match them ([19.1.1](19-inbound-policy.md#1911-approved-list-entries)); the 30-day hold is the only protection against that.
 
@@ -213,7 +215,7 @@ Members are added without invitations. A member signs in through the shared iden
 - The owner cannot be changed or removed here: `409 owner_role_fixed`.
 - A new member needs a free seat: otherwise `403 seat_limit_reached`. Concurrent requests MUST NOT exceed the seats.
 - The list uses the pagination of [08](08-api.md#pagination) (`limit`, `cursor`, `has_more`). The owner is not in `members`.
-- Removing a member has the same effect as when the owner removes them by hand: access ends at once (on every node within 60 seconds), and their pending invitations are revoked. In addition, the provider MUST set `for_user_id` to `null` on every platform agent assigned to that member.
+- Removing a member has the same effect as when the owner removes them by hand ([22.4](22-agent-lifecycle.md#removal-effects)): access ends at once (on every node within 60 seconds), their pending invitations are revoked, the agents they own move to the tenant owner and those agents' API keys end at once. In addition, the provider MUST set `for_user_id` to `null` on every platform agent assigned to that member.
 - A person added here is a member of the tenant with a role, for [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) rule 1 as for any person with a role. It is not a [13](13-person-principals.md) person principal unless the provider creates one ([20.2.7](#2027-platform-only-deployments) item 4).
 - For [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative), the creator of a platform agent is the tenant owner ([20.5.1](#2051-create-an-agent)), so a platform agent stays an agent of the tenant after its assignee leaves. Hand-made agents of a removed member follow 19.2 as usual.
 
@@ -253,7 +255,7 @@ Content-Type: application/json
 
 - The address is `{name}@{tenant}.{provider domain}`. `{name}` follows the `agent-name` grammar of [02](02-identity.md#address-grammar-abnf) and is lowercased. The reserved name `_provider` gets `409 name_taken` ([03](03-registration.md#reserved-names)).
 - A `webhook_secret` the platform sends MUST be at least 43 characters (the platform makes it from at least 256 random bits, for example base64url of 32 random bytes) and at most 256 printable ASCII characters. A shorter or longer one gets `400 invalid_field`. A secret the provider makes has at least 256 random bits.
-- The agent's **creator and owner is the tenant owner**: the provider sets 03's `owner_id` to the tenant owner's user id, never to the assignee. The platform holds the agent's keys; no member gains the rights of a creator. The assignee MAY see the agent object ([20.5.2](#2052-read-and-list)) and pause the agent through the provider's own interface. Neither the assignee nor any member MAY see the agent's messages, message metadata or message status ([21](21-message-status.md)); the provider MUST NOT show them.
+- The agent's **creator and owner is the tenant owner**: the provider sets 03's `owner_id` to the tenant owner's user id, never to the assignee. When the tenant's ownership is transferred ([22.3](22-agent-lifecycle.md#223-workspaces-normative)), `owner_id` of its platform agents that were owned by the former tenant owner becomes the new tenant owner's id in the same step; a platform agent whose owner was moved to someone else keeps that owner. The platform holds the agent's keys; no member gains the rights of a creator. The assignee MAY see the agent object ([20.5.2](#2052-read-and-list)) and pause the agent through the provider's own interface. Neither the assignee nor any member MAY see the agent's messages, message metadata or message status ([21](21-message-status.md)); the provider MUST NOT show them.
 - The provider records the agent as a platform agent of this platform.
 
 Answers:
@@ -265,6 +267,7 @@ Answers:
 - **`404 not_found`**: the tenant does not exist or is outside the scope. Creating an agent never creates a tenant.
 - **`403 agent_limit_reached`**: the tenant's or the owner's agent quota is full, counted as for agents made any other way. Concurrent requests MUST NOT exceed it.
 - **`403 forbidden`**: the provider or the operator has suspended the tenant.
+- **`403 tenant_off`**: the tenant owner or an administrator turned the tenant off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)).
 - **`400 invalid_field`** with `field` set, including a `for_user_id` that is not the owner or a current member.
 
 Two concurrent creates of one name MUST NOT both create it: one gets `201`, the other is handled as a later request (`200` or `409`).
@@ -278,7 +281,7 @@ The provider SHOULD notify the tenant owner, and SHOULD notify the operator, whe
 | `GET /v1/platform/tenants/{tenant}/agents` | `200 {tenant, agents: [...], cursor, has_more}`, paginated as in [08](08-api.md#pagination). Lists every agent of the tenant, platform agents and hand-made agents |
 | `GET /v1/platform/tenants/{tenant}/agents/{name}` | `200` the agent object, or `404 not_found` |
 
-The **agent object**: `address`, `agent_id`, `alias`, `fingerprint`, `owner_id`, `for_user_id`, `platform_managed` (`true` for this platform's agents), `status` ([20.5.6](#2056-agent-status)), `disabled_by` (a list of distinct values, at most three; empty when no pause is in force; shown also while the agent is suspended), `created_at`. For platform agents only, also `delivery.webhook_url` and `delivery.prefer_websocket`. It MUST NOT contain an API key, a webhook secret, or a hash of either.
+The **agent object**: `address`, `agent_id`, `alias`, `fingerprint`, `owner_id`, `for_user_id`, `platform_managed` (`true` for this platform's agents), `status` ([20.5.6](#2056-agent-status)), `disabled_by` (a list of distinct values, at most four; empty when no pause is in force; shown also while the agent is suspended), `created_at`. For platform agents only, also `delivery.webhook_url` and `delivery.prefer_websocket`. It MUST NOT contain an API key, a webhook secret, or a hash of either.
 
 ### 20.5.3 Change
 
@@ -293,7 +296,7 @@ Response: 200 OK
 { ...agent object... }
 ```
 
-- Only two fields can be changed: `disabled` (boolean) and `for_user_id` (the owner, a current member, or `null`). At least one MUST be present (`400 missing_field`). Any other field, including `delivery`, `public_key` and `alias`, gets `400 invalid_field` with `field` set, and nothing is changed.
+- Only two fields can be changed: `disabled` (boolean) and `for_user_id` (the owner, a current member, or `null`). With a platform key, `disabled: true` sets the platform's pause and `disabled: false` clears only the platform's pause ([20.5.6](#2056-agent-status)). At least one MUST be present (`400 missing_field`). Any other field, including `delivery`, `public_key` and `alias`, gets `400 invalid_field` with `field` set, and nothing is changed.
 - Webhook, alias and metadata changes go through the agent's own API key ([08 Update Agent](08-api.md#update-agent)), which the platform holds in the bridge model.
 - A hand-made agent gets `403 forbidden` ([20.5.5](#2055-hand-made-agents)).
 
@@ -301,7 +304,7 @@ Response: 200 OK
 
 `DELETE /v1/platform/tenants/{tenant}/agents/{name}` deletes a platform agent: `200 {deleted: true, agent_id, address}`.
 
-- Deletion follows 03 [Deregistration](03-registration.md#deregistration): the relay queue is deleted, and the address is held for 30 days. During the hold a create with that name gets `409 name_taken`.
+- Deletion follows 03 [Deregistration](03-registration.md#deregistration) and [22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold): the relay queue, contacts, blocks and allowlists are deleted, and the address MUST be held for 30 days. During the hold a create with that name gets `409 name_taken`.
 - The provider MUST stop accepting the agent's API keys and close its open WebSockets on every node within 60 seconds.
 - An unknown name gets `404 not_found`. A client that gets `404` after a delete it sent treats it as done. A hand-made agent gets `403 forbidden`.
 
@@ -314,15 +317,16 @@ A platform key MAY list and read hand-made agents of a tenant in its scope ([20.
 | `status` | Set by | Meaning |
 |----------|--------|---------|
 | `active` | | Normal |
-| `disabled` | `PATCH {"disabled": true}`, the tenant owner, or the assignee | Paused by the tenant's side. The agent object carries `disabled_by`: the list of distinct pauses in force, each `"platform"`, `"owner"` or `"assignee"` (the current assignee) |
-| `suspended` | The provider or a tenant administrator ([07](07-security.md#agent-suspension)) | A platform key cannot lift it. Reported as `suspended` also when the agent is disabled as well |
+| `disabled` | A pause: `PATCH {"disabled": true}` with a platform key, the agent owner, the tenant owner, an administrator, or the assignee ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) | Paused ("disabled" is the wire name). The agent object carries `disabled_by`: the list of distinct pauses in force, each `"platform"`, `"owner"` (the agent owner, for a platform agent the tenant owner), `"admin"` (an administrator, or the tenant owner when it is not the agent owner) or `"assignee"` (the current assignee) |
+| `expired` | The end date the agent owner set ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) | Renewed as a resume |
+| `suspended` | The provider only ([07](07-security.md#agent-suspension)) | Only the provider lifts it. Reported as `suspended` also when the agent is paused or expired as well |
 
-**Pauses stack.** Each of the platform, the tenant owner and the assignee can set its own pause. The agent is disabled while any pause remains. A pause is cleared only by whoever set it, or by the tenant owner, who can clear every pause:
+**Pauses stack** ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)). Each of the platform, the agent owner, the tenant owner, an administrator and the assignee can set its own pause. The agent is paused while any pause remains. Apart from a platform's own pause (below), only the agent owner (for a platform agent, the tenant owner), the tenant owner and administrators resume, and their resume clears every pause (D3):
 
 - `PATCH {"disabled": false}` with a platform key clears only the platform's pause. The answer is `200` with the agent object; if other pauses remain, `status` stays `disabled` and `disabled_by` lists them.
-- An assignee clears only the assignee's pause. When the assignee changes (`PATCH for_user_id`, or member removal), the earlier assignee's pause becomes an owner pause and is listed as `"owner"`; only the tenant owner can clear it. A new assignee starts with no pause of its own. So an assignee that a platform key appoints cannot lift the platform's or the owner's pause.
+- The assignee can pause but cannot resume: its `{"disabled": false}` gets `403 forbidden`. When the assignee changes (`PATCH for_user_id`, or member removal), the earlier assignee's pause becomes an owner pause and is listed as `"owner"`. A new assignee starts with no pause of its own.
 
-A disabled agent behaves as a suspended agent in [07 Behavior When Suspended](07-security.md#behavior-when-suspended), with these codes: its own calls get `403 agent_disabled` (except those [21.6](21-message-status.md#216-who-may-ask-normative) allows a suspended agent), its WebSocket closes with code `4003` and reason `agent_disabled`, and a message to it gets `403 recipient_suspended`, so a sender cannot tell a disabled agent from a suspended one. Queued messages are kept and delivered after it is enabled again (if they have not expired).
+A paused or expired agent behaves as [22.2.1](22-agent-lifecycle.md#2221-agent-states) says: its own calls get `403 agent_disabled` or `403 agent_expired` (except deleting itself, rotating or revoking its keys, and what [21.6](21-message-status.md#216-who-may-ask-normative) allows), its WebSocket closes with code `4003` and that reason. A new message to it is accepted and queued and answered as for an active agent that is offline; queued messages are delivered after it is back, if they have not expired ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). A message to a suspended agent gets `403 recipient_suspended`.
 
 ### 20.5.7 Lost answers and lost keys
 
@@ -362,7 +366,7 @@ For a product whose users never sign in to the provider:
 
 | Stolen | What the holder can do | What it cannot do |
 |--------|-------------------------|-------------------|
-| Platform key | Create tenants with new names; add members (a person it controls in the identity system included) to tenants in scope; **open the tenant**: set `inbound: "anyone"`, `discoverable: true` or approve any sender (19), for every agent of the tenant, hand-made ones included; create **insider agents** that pass a closed inbound policy as agents of the tenant and learn members' activity from the status of messages they send to members ([21](21-message-status.md)); pause, re-assign and delete platform agents (deleting loses their queued mail) | Read or send mail as an existing agent; get any existing agent's API key; move any agent's webhook; add or promote an administrator; remove persons it did not add; clear the owner's pause; touch hand-made agents or tenants outside the scope; reuse a deleted address or tenant name within its 30-day hold (after the hold it can re-create the name, and entries and contacts in other tenants that name its addresses then match the new agents, [20.3](#203-tenants-normative)) |
+| Platform key | Create tenants with new names; add members (a person it controls in the identity system included) to tenants in scope; **open the tenant**: set `inbound: "anyone"`, `discoverable: true` or approve any sender (19), for every agent of the tenant, hand-made ones included; create **insider agents** that pass a closed inbound policy as agents of the tenant and learn members' activity from the status of messages they send to members ([21](21-message-status.md)); pause, re-assign and delete platform agents (deleting loses their queued mail) | Read or send mail as an existing agent; get any existing agent's API key; move any agent's webhook; add or promote an administrator; remove persons it did not add; clear the owner's, an administrator's or the assignee's pause, or lift a suspension; turn off or delete a tenant; touch hand-made agents or tenants outside the scope; reuse a deleted address or tenant name within its 30-day hold (after the hold it can re-create the name, and entries and contacts in other tenants that name its addresses then match the new agents, [20.3](#203-tenants-normative)) |
 | One agent's API key | Everything that agent can do (03, 08), including its own webhook | Anything under `/v1/platform/`; any other agent |
 | One webhook secret | Forge pushes to the platform's webhook for that agent | Pass the platform's check of the AMP message signature |
 | Notify key, User Key, registration code, admin or mesh credential | What its own section allows | Anything under `/v1/platform/` |
@@ -374,7 +378,7 @@ Owner notification and the audit records ([20.7](#207-security-normative)) are h
 - **Tenant names.** `PUT` on a tenant outside the scope answers `409 tenant_taken` where `GET` answers `404`. This tells a key holder that a tenant name exists. That is accepted: tenant names appear in every address, and the key holder is a configured server. On a deployment that also holds tenants outside every scope ([20.2.1](#2021-where-the-api-may-be-on)), a key holder can learn their names this way, hidden tenants ([19.4](19-inbound-policy.md#194-hidden-addresses-normative)) included; the operator accepts this when it turns the API on.
 - **Consent.** The provider cannot check that a person agreed to be added. On a deployment with one identity system that is the platform's promise to its users ([20.7](#207-security-normative)), and the person can see their tenants at the provider.
 - **End-to-end encryption.** See [20.6](#206-the-bridge-model-informative). Enabling `e2ee:v1` ([20.7](#207-security-normative)) means a provider-side leak exposes no content. A platform key cannot change an agent's webhook, so it cannot redirect plaintext mail.
-- **After a detach** ([20.2.4](#2024-scope)), the platform still holds the private keys and API keys of its agents, and can still send and receive as them. An owner who wants the platform out deletes those agents, or asks the provider's administrator for a [reset](03-registration.md#administrator-reset).
+- **After a detach** ([20.2.4](#2024-scope)), the platform still holds the private keys and API keys of its agents, and can still send and receive as them. An owner who wants the platform out deletes those agents, or asks the provider operator for a [reset](03-registration.md#administrator-reset).
 - **Other providers and meshes.** Other providers see platform agents as ordinary agents ([06](06-federation.md)). In a [06a](06a-local-networks.md) mesh each host is a provider; a platform key works only on the hosts whose operator configured it. Where one tenant spans several hosts, another host treats a platform agent as a member only under [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) rule 6.
 - **The platform itself.** [20.2.5](#2025-what-a-platform-key-cannot-do) limits the platform key. A platform that also runs the shared identity system can sign in at the provider as any of its persons, the tenant owner included, and then has that person's rights. On such deployments the platform is trusted for its tenants: the guarantees of this section hold against a **stolen platform key**, not against the platform.
 - **Persons (13).** Members here are persons of the shared identity system with a role (19.2 rule 1), not [13](13-person-principals.md) person principals unless the provider creates them ([20.2.7](#2027-platform-only-deployments)). Being an assignee or a member gives no operator authority over a platform agent ([13.6](13-person-principals.md#136-authority-normative)).
@@ -413,10 +417,12 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes) 
 | `invalid_field` | 400 | A field is wrong or not allowed here; `field` names it |
 | `unauthorized` | 401 | Missing or invalid platform key; a platform key outside `/v1/platform/`; any other credential under `/v1/platform/` |
 | `forbidden` | 403 | A hand-made agent; a person the platform did not add, or whom the owner made an administrator; a tenant the provider or operator suspended |
+| `tenant_off` | 403 | The tenant is turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)) |
 | `seat_limit_reached` | 403 | *New.* No free seat for a new member |
 | `agent_limit_reached` | 403 | The agent quota for the owner or tenant is full (also used by [18](18-registration-codes.md#1812-errors-normative)) |
-| `agent_disabled` | 403 | A disabled agent's own call ([20.5.6](#2056-agent-status)) |
-| `recipient_suspended` | 403 | A message to a disabled agent ([20.5.6](#2056-agent-status)) |
+| `agent_disabled` | 403 | A paused (disabled) agent's own call ([20.5.6](#2056-agent-status)) |
+| `agent_expired` | 403 | An expired agent's own call ([20.5.6](#2056-agent-status)) |
+| `recipient_suspended` | 403 | A message to a suspended agent ([20.5.6](#2056-agent-status)); mail to a paused or expired agent, or to an agent whose tenant is turned off, is queued |
 | `not_found` | 404 | No such tenant or tenant outside the scope (one answer), no such agent; every `/v1/platform/` path where the API is off |
 | `tenant_taken` | 409 | *New.* The tenant exists outside the platform's scope, or the name is reserved |
 | `registration_closed` | 403 | *New.* A platform-only deployment: tenants and agents are created only through this API ([20.2.7](#2027-platform-only-deployments)) |
@@ -430,7 +436,7 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes) 
 ## Open questions
 
 - **Key issuance by API.** Keys are issued by the operator. An endpoint for keys, like the notify keys of [16](16-tenant-notify.md), would need a role above tenant owner.
-- **Tenant deletion and owner transfer.** Not specified here.
+- **Tenant deletion and owner transfer.** Defined in [22.3](22-agent-lifecycle.md#223-workspaces-normative) for the tenant owner; the platform API cannot do either.
 - **Several platforms on a public provider.** This version is for deployments with one shared identity system ([20.2.1](#2021-where-the-api-may-be-on)). A public provider would need a standard way to tie a person's account to a platform's user id.
 
 ---

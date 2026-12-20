@@ -129,4 +129,4 @@ Attempts to split an injection payload across multiple messages so that no singl
 
 ---
 
-Previous: [21 - Message Status](21-message-status.md) | Next: [Appendix B — Provider Deployment Checklist](appendix-b-provider-checklist.md)
+Previous: [22 - Agent Lifecycle](22-agent-lifecycle.md) | Next: [Appendix B — Provider Deployment Checklist](appendix-b-provider-checklist.md)

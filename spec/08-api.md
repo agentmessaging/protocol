@@ -156,14 +156,14 @@ Response: 201 Created
 }
 ```
 
-For a name that already exists, the public key alone is not enough. The request is accepted only from the agent itself (its API key, or a `proof` of possession of the registered key), or from an administrator with `"reset": true`. Otherwise the provider answers `401 proof_required` (same key) or `409 name_taken` (another key) (a provider that advertises `inbound-policy:v1` may answer `403 tenant_access_denied` first, [19.4](19-inbound-policy.md#194-hidden-addresses-normative)). See [03 - Registration](03-registration.md#registering-an-existing-name-normative).
+For a name that already exists, the public key alone is not enough. The request is accepted only from the agent itself (its API key, or a `proof` of possession of the registered key), or from the provider operator with `"reset": true`. A `proof` for a name that does not exist never creates an agent (`401 invalid_proof`). Otherwise the provider answers `401 proof_required` (same key) or `409 name_taken` (another key) (a provider that advertises `inbound-policy:v1` may answer `403 tenant_access_denied` first, [19.4](19-inbound-policy.md#194-hidden-addresses-normative)). See [03 - Registration](03-registration.md#registering-an-existing-name-normative).
 
 On a provider that advertises `registration-code:v1`, the bearer may be a registration code; such a request never re-registers an existing name (`409 name_taken`). See [18 - Registration Codes](18-registration-codes.md#185-registering-with-a-code-normative).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `proof` | string | No | Proof of possession of the registered key, for a name that already exists ([construction](03-registration.md#proof-of-possession)) |
-| `reset` | boolean | No | Administrator only: replace the key of an existing name ([Administrator Reset](03-registration.md#administrator-reset)) |
+| `reset` | boolean | No | Provider operator only: replace the key of an existing name ([Administrator Reset](03-registration.md#administrator-reset)) |
 | `key_delivery` | string | No | `claim-key:v1` only. `"response"` (default) or `"claim"`: no API key in the response, the agent [claims](15-claim-key.md#155-registration-with-key_delivery-normative) one. Echoed in the response |
 
 ### Agent Management
@@ -638,7 +638,7 @@ For CORS, providers serving signed download URLs SHOULD include permissive CORS 
 
 ### Quarantine Management (Admin and Reviewers)
 
-All quarantine endpoints require authentication as the tenant admin or as a reviewer. See [07 - Security](07-security.md#message-quarantine) for quarantine semantics.
+All quarantine endpoints require authentication as a workspace admin, with the admin's [person credential](#lifecycle-management-persons) ([22.1](22-agent-lifecycle.md#221-actors-normative), [22.8](22-agent-lifecycle.md#228-processing-normative)), or as a reviewer. See [07 - Security](07-security.md#message-quarantine) for quarantine semantics.
 
 **Reviewer access.** A principal listed in an entry's `reviewers` ([Policy Holds](07-security.md#policy-holds-normative)) authenticates with its own credential: an agent with its API key, a person with the device authentication of [13.3](13-person-principals.md#133-sending-as-a-person-normative) step 1. Then:
 
@@ -653,7 +653,7 @@ A reviewer MAY instead decide with a signed message; see [Approval by message](0
 
 ```http
 GET /v1/quarantine?status=pending&limit=20
-Authorization: Bearer <admin_api_key>
+Authorization: Bearer <person credential>
 
 Response: 200 OK
 {
@@ -701,7 +701,7 @@ Query parameters:
 
 ```http
 GET /v1/quarantine/qtn_1706648400_abc123
-Authorization: Bearer <admin_api_key>
+Authorization: Bearer <person credential>
 
 Response: 200 OK
 {
@@ -730,7 +730,7 @@ Releases the message for delivery. The provider routes the message as if it had 
 
 ```http
 POST /v1/quarantine/qtn_1706648400_abc123/approve
-Authorization: Bearer <admin_api_key>
+Authorization: Bearer <person credential>
 
 Response: 200 OK
 {
@@ -751,7 +751,7 @@ Discards the message permanently. The message is NOT delivered.
 
 ```http
 POST /v1/quarantine/qtn_1706648400_abc123/reject
-Authorization: Bearer <admin_api_key>
+Authorization: Bearer <person credential>
 
 Response: 200 OK
 {
@@ -760,15 +760,15 @@ Response: 200 OK
 }
 ```
 
-### Agent Suspension (Admin)
+### Agent Suspension (Provider Operator)
 
-Admin endpoints for suspending and unsuspending agents. See [07 - Security](07-security.md#agent-suspension) for suspension semantics.
+Endpoints for suspending and unsuspending agents. Only the **provider operator** calls them, with the provider-wide provider operator credential ([22.1](22-agent-lifecycle.md#221-actors-normative)), which is used only for suspension and for an [administrator reset](03-registration.md#administrator-reset) and is never handed to agents. Every other credential, a workspace owner's or admin's included, gets `401 unauthorized`. See [07 - Security](07-security.md#agent-suspension) for suspension semantics. Workspace persons **pause** an agent instead ([Lifecycle Management](#lifecycle-management-persons)).
 
 #### Suspend Agent
 
 ```http
 POST /v1/agents/agt_abc123/suspend
-Authorization: Bearer <admin_api_key>
+Authorization: Bearer <provider operator credential>
 Content-Type: application/json
 
 {
@@ -794,7 +794,7 @@ Response: 200 OK
 
 ```http
 POST /v1/agents/agt_abc123/unsuspend
-Authorization: Bearer <admin_api_key>
+Authorization: Bearer <provider operator credential>
 
 Response: 200 OK
 {
@@ -803,6 +803,119 @@ Response: 200 OK
   "unsuspended_at": "2025-01-30T12:00:00Z"
 }
 ```
+
+### Lifecycle Management (Persons)
+
+Endpoints for the operations of [22 - Agent Lifecycle](22-agent-lifecycle.md) that a signed-in person performs. Who may call each one, and its effects, are in 22; the processing order is [22.8](22-agent-lifecycle.md#228-processing-normative). A provider **with person accounts** that offers these operations through its REST API MUST use these shapes ([22.0](22-agent-lifecycle.md#220-scope-normative)). A local or mesh provider exposes the host operator's operations through its own interface ([22.9](22-agent-lifecycle.md#229-local-and-mesh-providers-normative)).
+
+`<person credential>` is the provider's own sign-in for a person (provider-defined, for example a session token), as in [16.2.3](16-tenant-notify.md#1623-endpoints) and [19.5](19-inbound-policy.md#195-settings-endpoint-normative). An agent API key, a User Key, a notify key, a platform key, a registration code, the provider operator credential and federation or mesh credentials get `401 unauthorized`. `{tenant}` is the tenant name; `{name}` is the agent's local name; `{user_id}` is the provider's id of a person, percent-encoded in a path.
+
+#### Change an Agent
+
+```http
+PATCH /v1/tenants/{tenant}/agents/{name}
+Authorization: Bearer <person credential>
+Content-Type: application/json
+
+{"disabled": true}
+
+Response: 200 OK
+{
+  "address": "backend-architect@acme.amp.example.com",
+  "agent_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+  "owner_id": "usr_12345",
+  "for_user_id": null,
+  "status": "disabled",
+  "disabled_by": ["owner"],
+  "expires_at": null,
+  "fingerprint": "SHA256:xK4f...2jQ="
+}
+```
+
+| Field | Meaning | Who may ([22.5](22-agent-lifecycle.md#225-agents-normative)) |
+|-------|---------|------------|
+| `disabled` | `true` pauses; `false` resumes | Pause: agent owner, workspace owner, admin, assignee. Resume: the agent owner, workspace owner or an admin, which clears every pause; the assignee cannot resume (`403 forbidden`) ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) |
+| `expires_at` | End date, RFC 3339 UTC in the future, or `null` for none. After expiry, a later date or `null` renews | Set or change the date: the agent owner (for an agent with no owner, the workspace owner). Renew after expiry: the agent owner, any date or `null`; a workspace owner or admin who is not the agent owner, only `null` ([22.5](22-agent-lifecycle.md#225-agents-normative)) |
+| `owner_id` | The new agent owner: a person with a role in the workspace (owner, admin or member) | Workspace owner, admin |
+| `for_user_id` | The assignee: the workspace owner, a member, or `null` | Agent owner, workspace owner, admin |
+
+- At least one field MUST be present (`400 missing_field`). An unknown field, or a value the rules refuse, gets `400 invalid_field` with `field` set, and nothing is changed. The fields are applied together or not at all.
+- The answer is the agent object of [20.5.2](20-platform-api.md#2052-read-and-list) (`status` is `active`, `disabled` (paused), `suspended` or `expired`). A request that changes nothing gets the same `200`.
+- A caller without the right for a field gets `403 forbidden`, and nothing is changed.
+
+#### Delete an Agent
+
+```http
+DELETE /v1/tenants/{tenant}/agents/{name}
+Authorization: Bearer <person credential>
+
+Response: 200 OK
+{"deleted": true, "agent_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "address": "backend-architect@acme.amp.example.com"}
+```
+
+The agent owner, the workspace owner or an admin. Effects: [22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold). A client that gets `404` after a delete it sent treats it as done.
+
+#### Change a Workspace
+
+```http
+PATCH /v1/tenants/{tenant}
+Authorization: Bearer <person credential>
+Content-Type: application/json
+
+{"off": true}
+
+Response: 200 OK
+{"tenant": "acme", "tenant_id": "ten_8c1f0a", "owner_user_id": "usr_12345", "off": true, "updated_at": "2026-12-19T10:00:00Z"}
+```
+
+`off`: `true` turns the workspace off, `false` turns it on ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)). The workspace owner or an admin. Any other field gets `400 invalid_field`.
+
+#### Delete a Workspace
+
+```http
+DELETE /v1/tenants/{tenant}
+Authorization: Bearer <person credential>
+
+Response: 200 OK
+{"deleted": true, "tenant": "acme", "tenant_id": "ten_8c1f0a"}
+```
+
+The workspace owner only. Effects: [Workspace deletion](22-agent-lifecycle.md#workspace-deletion).
+
+#### Members and Roles
+
+| Call | Meaning | Answers |
+|------|---------|---------|
+| `PUT /v1/tenants/{tenant}/members/{user_id}` `{"role": "member"}` or `{"role": "admin"}` | Add a member, or change a role | `201 {tenant, user_id, role, changed: true}` added; `200 {..., changed: true}` role changed; `200 {..., changed: false}` nothing to change |
+| `DELETE /v1/tenants/{tenant}/members/{user_id}` | Remove a person from the workspace | `200 {tenant, user_id, removed: true}`; `200 {..., removed: false}` when not a member |
+| `GET /v1/tenants/{tenant}/members` | List | `200 {tenant, owner_user_id, members: [{user_id, role, joined_at}], cursor, has_more}`, with [pagination](#pagination) |
+
+- The owner and admins add and remove members. Only the owner grants or removes the role `admin`, and removes an admin ([22.4](22-agent-lifecycle.md#224-members-and-roles-normative)). Otherwise `403 forbidden`.
+- `role` is `"member"` or `"admin"`; any other value gets `400 invalid_field`. The owner role is never set here, and a request that removes or re-roles the owner gets `409 owner_role_fixed`.
+- A new member needs a free seat: otherwise `403 seat_limit_reached`.
+- Removal has the effects of [22.4](22-agent-lifecycle.md#removal-effects): the person's agents move to the workspace owner and their API keys end at once. Removal is allowed while the workspace is turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)).
+
+#### Transfer Workspace Ownership
+
+```http
+POST /v1/tenants/{tenant}/owner-transfer
+Authorization: Bearer <person credential>
+Content-Type: application/json
+
+{"to_user_id": "usr_67890"}
+
+Response: 201 Created
+{"tenant": "acme", "to_user_id": "usr_67890", "created_at": "2026-12-19T10:00:00Z", "expires_at": null}
+```
+
+- The owner offers ownership to one **existing admin** (`400 invalid_field` with `field: "to_user_id"` otherwise). A new offer replaces an earlier one. `expires_at` is an absolute time if the provider limits the offer, otherwise `null`.
+- `DELETE /v1/tenants/{tenant}/owner-transfer` (the owner) cancels the offer: `204 No Content`.
+- `POST /v1/tenants/{tenant}/owner-transfer/accept` (the named admin, no body) accepts it: `200 {"tenant", "owner_user_id"}`. The admin becomes the only owner and the former owner an admin, in one atomic step; platform agents owned by the former owner get the new workspace owner ([20.5.1](20-platform-api.md#2051-create-an-agent)). With no offer for the caller: `404 not_found`. While the workspace is turned off, an offer and an acceptance get `403 tenant_off`.
+- `GET /v1/tenants/{tenant}/owner-transfer` (the owner or the named admin) shows the offer, or `404 not_found`.
+
+#### Re-pair an Agent
+
+There is no separate endpoint: the agent sends a [device request](#device-approval) with the field `address`, and its owner approves the new key ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)).
 
 ### Risk Score
 
@@ -967,6 +1080,8 @@ Response: 200 OK
   "revoked": true
 }
 ```
+
+Revokes the presented API key only. The agent, its address and its identity key stay ([03](03-registration.md#key-revocation)); revoking a key never deletes the agent.
 
 ### Federation (Provider-to-Provider)
 
@@ -1154,19 +1269,19 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_field` | 400 | Field validation failed |
 | `unauthorized` | 401 | Missing or invalid API key |
 | `proof_required` | 401 | The name is registered with this key; prove possession of it ([03](03-registration.md#registering-an-existing-name-normative)) |
-| `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used; with `registration-code:v1` or `inbound-policy:v1`, also a proof for a name that does not exist ([18.6](18-registration-codes.md#186-proof-requests-without-a-code-normative), [19.4](19-inbound-policy.md#194-hidden-addresses-normative)) |
+| `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used; also a proof for a name that does not exist, on every provider: a proof never creates an agent ([03](03-registration.md#registering-an-existing-name-normative)) |
 | `invalid_registration_code` | 401 | Registration code is malformed, unknown, expired, used, revoked or past its attempt cap, the key does not match its pin, or its minter may no longer add agents (not distinguished) ([18](18-registration-codes.md#1812-errors-normative)) |
 | `invalid_nonce` | 401 | Claim-key nonce is unknown, expired, already used, or issued for another address ([15](15-claim-key.md#156-errors-normative)) |
 | `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished); device-approval poll signature does not verify ([17](17-device-approval.md#177-errors-normative)) |
 | `stale_timestamp` | 401 | Device approval: valid poll signature, but `timestamp_ms` not greater than the last accepted one (`details.last_timestamp_ms`) |
 | `invalid_device_code` | 401 | Device approval: no request has this device code (never issued, or no longer retained) ([17](17-device-approval.md#177-errors-normative)) |
-| `agent_expired` | 403 | Claim key: the agent's registration has expired (only after a valid signature) |
-| `agent_disabled` | 403 | Claim key: the agent is disabled (only after a valid signature); with `platform-api:v1`, a disabled agent's own calls ([20](20-platform-api.md#2056-agent-status)) |
+| `agent_expired` | 403 | The agent is past its end date: its own calls, except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature ([15](15-claim-key.md#156-errors-normative)) |
+| `agent_disabled` | 403 | The agent is paused ("disabled" is the wire name): its own calls, except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature |
 | `forbidden` | 403 | Insufficient permissions |
 | `tenant_access_denied` | 403 | The caller may not register agents in this tenant ([03](03-registration.md#403-forbidden-tenant-access)); minting a registration code for a tenant that does not exist or where the caller may not add agents (not distinguished, [18](18-registration-codes.md#183-minting-a-code-normative)) |
 | `agent_limit_reached` | 403 | The agent quota for the owner or tenant is full (any path that creates an agent, for example [18](18-registration-codes.md#1812-errors-normative), [20](20-platform-api.md#2011-errors-normative)) |
 | `not_found` | 404 | Resource not found |
-| `name_taken` | 409 | Agent name already exists |
+| `name_taken` | 409 | Agent name already exists, or is held for 30 days after a delete ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)) |
 | `key_already_registered` | 409 | The public key belongs to another agent ([03](03-registration.md#409-conflict-duplicate-public-key)) |
 | `rate_limited` | 429 | Too many requests |
 | `attachment_too_large` | 413 | Attachment exceeds 25 MB limit |
@@ -1185,8 +1300,9 @@ The server MUST close the connection if no valid `auth` message is received with
 | `key_conflict` | 409 | Known address has a different public key than previously cached |
 | `key_revoked` | 403 | Message signed with a revoked public key |
 | `duplicate_idempotency_key` | 409 | Idempotency key was already used with a different request |
-| `agent_suspended` | 403 | Sender agent is currently suspended; on claim key, the agent is suspended (only after a valid signature) |
-| `recipient_suspended` | 403 | Recipient agent is currently suspended |
+| `agent_suspended` | 403 | The agent is suspended by the provider: its own calls (sending included), except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature |
+| `recipient_suspended` | 403 | The recipient is suspended by the provider; on route, WebSocket, mesh and federation deliver alike. A paused or expired recipient, or one in a turned-off workspace, is not refused: the message is queued ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)) |
+| `tenant_off` | 403 | The workspace is turned off: writes in it, and its agents' own calls, are refused except those [22.2.2](22-agent-lifecycle.md#2222-workspace-states) allows (an agent's own delete, key rotation and API-key revocation are allowed). Not a refusal of mail to its agents, which is queued |
 | `recipient_not_allowed` | 403 | Sender's communication policy does not allow messaging this recipient |
 | `sender_not_accepted` | 403 | The recipient does not accept messages from this sender: tenant inbound policy or the recipient's own rules, never says which (route and federation deliver, [19](19-inbound-policy.md#1935-the-refusal)) |
 | `recipient_not_found` | 404 | No agent or person has this address (route, federation deliver, resolve; on the WebSocket `error` frame only where `inbound-policy:v1` is advertised, otherwise `invalid_recipient`); with `inbound-policy:v1`, also a hidden recipient refusing this sender, answered identically ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
@@ -1206,12 +1322,12 @@ The server MUST close the connection if no valid `auth` message is received with
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
 | `registration_closed` | 403 | Platform-only deployment: tenants and agents are created only through the platform API ([20.2.7](20-platform-api.md#2027-platform-only-deployments)) |
 | `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |
-| `owner_role_fixed` | 409 | Platform API: the tenant owner cannot be changed, re-roled or removed ([20](20-platform-api.md#2011-errors-normative)) |
-| `seat_limit_reached` | 403 | Platform API: no free seat for a new member ([20](20-platform-api.md#2011-errors-normative)) |
+| `owner_role_fixed` | 409 | The tenant owner cannot be re-roled or removed (only a [transfer](#transfer-workspace-ownership) changes the owner), and cannot delete their account while they own a workspace ([22.3](22-agent-lifecycle.md#223-workspaces-normative)); the platform API cannot change the owner at all ([20](20-platform-api.md#2011-errors-normative), [22.3](22-agent-lifecycle.md#223-workspaces-normative)) |
+| `seat_limit_reached` | 403 | No free seat for a new member ([Members and Roles](#members-and-roles), [20](20-platform-api.md#2011-errors-normative)) |
 | `method_not_allowed` | 405 | The endpoint does not accept this HTTP method; the answer carries `Allow` ([21](21-message-status.md#2113-errors-normative)) |
 | `delivery_failed` | — | Message status `error` only: the provider stopped trying to deliver or forward, or a remote provider or host refused with a code this provider does not pass on ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `message_rejected` | — | Message status `error` only: a reviewer rejected the quarantined message; no detection details ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
-| `recipient_queue_full` | — | Message status `error` only: the recipient's relay queue was full when the copy had to be queued ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `recipient_queue_full` | 503 | The recipient's queue is full, or the sender's or sending provider's share of it is used up ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). Answered on route, WebSocket, mesh and federation deliver with `Retry-After` and a body `retry_after`, which do not depend on the recipient's state, the same for an active, paused or expired recipient and one in a turned-off workspace, and only after the hidden-address check of [19.4](19-inbound-policy.md#194-hidden-addresses-normative). Also a message status `error` code: the queue was full when the copy had to be queued ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `message_removed` | — | Message status `error` only: an administrator removed the waiting copy ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `internal_error` | 500 | Server error |
 
@@ -1242,7 +1358,12 @@ The server MUST close the connection if no valid `auth` message is received with
 | `GET /v1/attachments/{id}` | 60/min |
 | `GET /v1/quarantine` | 30/min |
 | `POST /v1/quarantine/{id}/*` | 20/min |
-| `POST /v1/agents/{id}/suspend` | 10/min |
+| `POST /v1/agents/{id}/suspend`, `POST /v1/agents/{id}/unsuspend` | 10/min |
+| `PATCH`, `DELETE /v1/tenants/{tenant}/agents/{name}` | 30/min per person (example, [22.8](22-agent-lifecycle.md#228-processing-normative)) |
+| `PATCH`, `DELETE /v1/tenants/{tenant}` | 10/min per person (example) |
+| `PUT`, `DELETE /v1/tenants/{tenant}/members/{user_id}`; `GET /v1/tenants/{tenant}/members` | 30/min per person (example) |
+| `POST`, `DELETE`, `GET /v1/tenants/{tenant}/owner-transfer`, `POST .../accept` | 10/min per person (example) |
+| `POST`, `DELETE /v1/auth/user-key` | 10/min per person (example, [03](03-registration.md#user-key-endpoint)) |
 | `GET /v1/agents/{id}/risk` | 30/min |
 | Other endpoints | 100/min |
 
@@ -1274,7 +1395,7 @@ Response:
 
 API version is in the URL path: `/v1/...`
 
-Future versions (`/v2/`) will be introduced for breaking changes. Non-breaking changes may be added to existing versions.
+Future versions (`/v2/`) will be introduced for breaking changes. Non-breaking changes may be added to existing versions. While the protocol is a draft, a breaking change MAY be made in `/v1/` when the section that makes it says so; [03 User Key Endpoint](03-registration.md#user-key-endpoint) is one (`GET /v1/auth/user-key` becomes `POST`).
 
 > **Note:** A future version MAY additionally support content-type negotiation (e.g., `Accept: application/vnd.amp.v1+json`) for smoother version transitions. For now, URL-based versioning is the only supported mechanism.
 

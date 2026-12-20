@@ -87,9 +87,9 @@ For a detection hold the status answer MUST NOT reveal any detection detail ([07
 
 | Event | Status | `error` |
 |-------|--------|---------|
-| The recipient's relay queue is full ([05](05-routing.md#queue-characteristics), 1000 per agent) when a copy accepted earlier has to be queued (for example after the webhook retries of 05). A queue that is already full at route time is a route refusal, with the provider's route error; this section defines no route code for it | `failed` | `recipient_queue_full` |
+| The recipient's relay queue is full ([05](05-routing.md#queue-characteristics), 1000 per agent) when a copy accepted earlier has to be queued (for example after the webhook retries of 05). A queue that is already full at route time is a route refusal: `503 recipient_queue_full` with `Retry-After` ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active), [08](08-api.md#error-codes)), and no status record is made | `failed` | `recipient_queue_full` |
 | The recipient is deregistered or deleted, or its tenant is deleted, while the copy waits ([03](03-registration.md#deregistration)) | `failed` | `recipient_not_found` |
-| The recipient is suspended (or disabled, [20](20-platform-api.md#2056-agent-status)) while the copy waits ([07](07-security.md#behavior-when-suspended)) | stays `queued` (07 holds the copy); then `delivered` or `expired` | - |
+| The recipient is paused, suspended or expired ([22.2.1](22-agent-lifecycle.md#2221-agent-states)), or its workspace is turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)), while the copy waits, or the message was sent to such a recipient that accepts and queues it (all but suspended) ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)) | stays `queued` (the copy is held, not pushed); then `delivered` or `expired` | - |
 | An administrator of the provider or of the recipient's tenant removes the copy (other than a copy kept aside under 19.3.7, below) | `failed` | `message_removed` |
 | The provider stops trying to deliver or forward before `expires_at` | `failed` | `delivery_failed` |
 
@@ -191,10 +191,10 @@ The answer MUST be the same in all these cases, in status, body and headers, so 
 
 - Only the **sending agent**: the agent that was authenticated when the route request was accepted. It asks with its own agent API key. The `from` address does not decide access.
 - **Record id.** The provider MUST bind each record to an identifier of the agent that it never gives to another agent: its own internal id of the agent record. It MUST NOT bind records to the `agent_id` of [03](03-registration.md#registration-response) alone, because 03 lets the client choose `agent_id` and does not forbid reuse; it MAY use `agent_id` only if it refuses at registration every `agent_id` it has assigned before.
-- Rotating the API key ([03](03-registration.md#key-rotation); both keys during the overlap), rotating the keypair, an administrator reset ([03](03-registration.md#administrator-reset)) and a claimed key ([15](15-claim-key.md)) keep the same agent record, and so keep access. A revoked key gets `401`. A rename is a new registration ([03](03-registration.md#non-updatable-fields)) and loses access. A new agent that registers a name freed by deregistration is a new record and gets `unknown` for the old agent's messages, whatever `agent_id` it sends.
+- Rotating the API key ([03](03-registration.md#key-rotation); both keys during the overlap), rotating the keypair, an administrator reset ([03](03-registration.md#administrator-reset)), a re-pair ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)) and a claimed key ([15](15-claim-key.md)) keep the same agent record, and so keep access. A revoked key gets `401`. A rename is a new registration ([03](03-registration.md#non-updatable-fields)) and loses access. A new agent that registers a name freed by deregistration (after its 30-day hold, [22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)) is a new record and gets `unknown` for the old agent's messages, whatever `agent_id` it sends.
 - Another agent gets `unknown` for that id ([21.5](#215-unknown-normative)).
 - A tenant notify key ([16](16-tenant-notify.md#1622-what-a-notify-key-can-do)), a platform key ([20](20-platform-api.md)), an owner User Key ([03](03-registration.md#user-key-pattern-recommended)), a provider administrator or tenant administrator credential, a mesh credential ([06a](06a-local-networks.md#host-authentication-normative)) and a registration code ([18](18-registration-codes.md)) MUST NOT read status through this endpoint. They get `401 unauthorized`.
-- A suspended agent ([07](07-security.md#agent-suspension)) MAY still read the status of its own messages; the provider answers it as usual. The call reads only metadata of its own past sends and changes nothing, and it lets the operator see what happened to messages sent before the suspension.
+- A paused, suspended or expired agent ([22.2.1](22-agent-lifecycle.md#2221-agent-states)) MAY still read the status of its own messages; the provider answers it as usual. The call reads only metadata of its own past sends and changes nothing, and it lets the agent's owner see what happened to messages sent before the suspension.
 - **Persons are out of scope in v1.** A person principal ([13](13-person-principals.md)) cannot ask here; its credential gets `401`. A later version can add persons once 13 defines a stable person id.
 - A recipient asks nothing here. Its state is its own mailbox.
 - A provider MAY give the same information to the sender's tenant administrators through its own interface. That is outside this section, but it MUST show only what [21.7](#217-privacy-normative) allows.
@@ -288,7 +288,7 @@ Errors use the format of [08](08-api.md#error-format).
 | `method_not_allowed` | REST 405 | A method other than `GET` |
 | `rate_limited` | REST 429 | Too many requests ([21.9](#219-rate-limits-normative)) |
 
-Codes that appear only as `error` in a `failed` status ([21.3](#213-outcomes-after-acceptance-normative)): `message_rejected`, `recipient_queue_full`, `message_removed`, `delivery_failed`. Also used there: `quarantine_expired` ([08](08-api.md#error-codes)) and refusal codes defined elsewhere, such as `sender_not_accepted` and `recipient_not_found` ([19](19-inbound-policy.md#199-errors-normative)).
+Codes that appear only as `error` in a `failed` status ([21.3](#213-outcomes-after-acceptance-normative)): `message_rejected`, `message_removed`, `delivery_failed`. `recipient_queue_full` appears there too, and is also a route refusal ([08](08-api.md#error-codes)). Also used there: `quarantine_expired` ([08](08-api.md#error-codes)) and refusal codes defined elsewhere, such as `sender_not_accepted` and `recipient_not_found` ([19](19-inbound-policy.md#199-errors-normative)).
 
 ## Open questions
 
@@ -303,4 +303,4 @@ Codes that appear only as `error` in a `failed` status ([21.3](#213-outcomes-aft
 
 ---
 
-Previous: [20 - Platform API](20-platform-api.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [20 - Platform API](20-platform-api.md) | Next: [22 - Agent Lifecycle](22-agent-lifecycle.md)

@@ -91,6 +91,8 @@ When a requested name is already taken within a scope:
 1. **Reject** - Return error, suggest alternatives
 2. **Suffix** - Add a disambiguator (e.g., `agent-name-cosmic-panda`)
 
+A name held after a deletion ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)) is taken for this purpose until its hold ends.
+
 Providers SHOULD offer human-memorable suffixes rather than UUIDs:
 
 ```python
@@ -465,6 +467,8 @@ Response:
   "online": true
 }
 ```
+
+An address that does not exist, and one whose agent was deleted (also during its 30-day hold), answer `404 recipient_not_found` ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). A provider does not push deletions, pauses, suspensions or key changes to other providers; a cached result can therefore be up to its TTL old, and a key that changed without a signed rotation proof shows as a key conflict ([07](07-security.md#identity-conflict-detection)).
 
 ---
 

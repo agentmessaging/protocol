@@ -926,7 +926,7 @@ Several v1 features need the provider to read the payload. With an encrypted pay
 - The identity key does not change. One encryption key (or one per device for persons) is added, bound by signature ([14.3](#143-encryption-keys-normative)).
 - `encryption_keys`, `encryption_key_revocations` and `encryption_policy` are new optional fields in registration, `PATCH /v1/agents/me`, resolution and the Agent Card. `archive_statement` is a new field in `GET /v1/agents/me`, and `archive.tenant_keys` and `operator_run` are new local configuration values ([14.3.4](#1434-organisation-archive-keys), [14.9.2](#1492-internal-and-external-traffic)). `internal` is a new field in resolution ([14.9.2](#1492-internal-and-external-traffic)).
 - Rotating the identity key (`POST /v1/auth/rotate-keys`) breaks every binding it signed. The agent MUST publish new bindings, signed with the new key, in the same update. The encryption keys themselves MAY stay.
-- Re-registration and administrator reset ([03](03-registration.md#registering-an-existing-name-normative)) do not touch encryption keys. An administrator reset replaces the identity key, so all old bindings become invalid; the agent publishes new ones.
+- Re-registration and administrator reset ([03](03-registration.md#registering-an-existing-name-normative)) do not touch encryption keys. An administrator reset or a re-pair ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)) replaces the identity key, so all old bindings become invalid; the agent publishes new ones.
 
 ### 04 - Messages and 05 - Routing
 

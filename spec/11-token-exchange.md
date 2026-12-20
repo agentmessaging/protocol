@@ -284,7 +284,7 @@ This section builds directly on the Agent Card format defined in [02 - Identity]
 
 ### Key Rotation (Section 07)
 
-When an agent rotates its Ed25519 key, it MUST obtain a new Agent Identity document signed with the new key. Old identity documents become invalid for token exchange once the key is revoked. See [07 - Security](07-security.md#key-rotation).
+When an agent rotates its Ed25519 key, it MUST obtain a new Agent Identity document signed with the new key. Old identity documents become invalid for token exchange once the key is revoked. See [03 Public Key Rotation](03-registration.md#public-key-rotation) and [07 Key Revocation](07-security.md#key-revocation).
 
 ### Provider Resolution (Section 08)
 
@@ -297,7 +297,7 @@ Auth servers MAY use the provider resolution endpoint (`GET /v1/agents/resolve/{
 1. **Store scopes server-side.** Never trust scope claims from the Agent Card or client request alone.
 2. **Validate the proof timestamp strictly.** The 5-minute window is a maximum — implementations MAY use a shorter window.
 3. **Log all token issuance events** including agent address, requested scopes, granted scopes, and client IP for audit purposes.
-4. **Support key rotation gracefully.** When a new Agent Identity document arrives with the same address but a different key, verify the signature and update the stored public key.
+4. **Treat a new key as a key change.** When a new Agent Identity document arrives with the same address but a different key, the auth server MUST resolve the address again at its provider before it accepts the new key, and accepts it without a person only with a rotation proof it verifies itself. A re-pair or an administrator reset ([22.6.1](22-agent-lifecycle.md#2261-lost-keys)) changes the key without such a proof. Tokens already issued to the old key stay valid until they expire (`expires_in`).
 
 ### For Agent Implementors
 
