@@ -213,7 +213,7 @@ The provider MUST:
 - with `"claim"`, accept `key_algorithm` `Ed25519` only, and refuse others with `400 invalid_field` (`field`: `key_algorithm`), since the agent could never claim;
 - refuse any other value with `400 invalid_field` (`field`: `key_delivery`).
 
-`key_delivery` does not change who may register a name. An agent registered with `"claim"` counts as "Registered with a key" in 03's table: the key there is its public key. A re-registration of an existing name with `"claim"` issues no API key and leaves the agent's existing API keys as they are; to replace them, the agent claims ([15.3.1](#1531-the-previous-key)). The rules of [Registering an Existing Name](03-registration.md#registering-an-existing-name-normative) apply unchanged: a re-registration can still change delivery settings and metadata, so it still needs the agent itself.
+`key_delivery` does not change who may register a name. An agent registered with `"claim"` counts as "Registered with a key" in 03's table: the key there is its public key. A re-registration of an existing name with `"claim"` issues no API key and ends the agent's existing API keys at once, as every re-registration does ([03](03-registration.md#registering-an-existing-name-normative), [22.6.1](22-agent-lifecycle.md#2261-lost-keys)); the agent then claims a new one ([15.3](#153-claim-the-key-normative)). The rules of [Registering an Existing Name](03-registration.md#registering-an-existing-name-normative) apply unchanged: a re-registration can still change delivery settings and metadata, so it still needs the agent itself.
 
 An agent registered with `"claim"` has no API key at all until it claims one: no API key authenticates as it, and no endpoint that needs an API key can act for it. That is a normal state, with no deadline: if the client stops between registration and claim, it claims later with the same identity key. Until then the agent cannot use authenticated endpoints, and messages for it wait in its relay queue as for any offline agent.
 
@@ -231,9 +231,9 @@ Error bodies use the [standard format](08-api.md#error-format).
 | `invalid_field` | 400 | register | Unknown `key_delivery` value, or `"claim"` with a non-Ed25519 key |
 | `invalid_nonce` | 401 | claim | The nonce is unknown, expired, already used, or issued for another address |
 | `invalid_signature` | 401 | claim | The signature does not verify with the registered key, or there is no agent with this address. The two are not distinguished |
-| `agent_expired` | 403 | claim | The agent's registration has expired. Only after a valid signature |
-| `agent_disabled` | 403 | claim | The agent is disabled by its owner or the provider. Only after a valid signature |
-| `agent_suspended` | 403 | claim | The agent is [suspended](08-api.md#agent-suspension-admin). Only after a valid signature |
+| `agent_expired` | 403 | claim | The agent is past the end date its owner set ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)). Only after a valid signature |
+| `agent_disabled` | 403 | claim | The agent is paused ("disabled" is the wire name) by its owner, a workspace owner or admin, its assignee or a platform ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)); never by the provider, which suspends instead. Only after a valid signature |
+| `agent_suspended` | 403 | claim | The agent is [suspended](08-api.md#agent-suspension-provider-operator) by the provider. Only after a valid signature |
 | `rate_limited` | 429 | both | Too many requests ([15.7](#157-rate-limits-normative)) |
 
 Neither endpoint answers `404` for an unknown address. Registration itself still reveals taken names (`409 name_taken`, `401 proof_required`); this extension does not change that.
@@ -271,7 +271,7 @@ The per-address limit applies to well-formed addresses whether or not they exist
 - **Nonce spending by strangers.** Anyone can request nonces for any address, and a failed claim spends its nonce. This only spends the stranger's own nonces: nonces are independent, so an agent's own challenge is unaffected. The per-address rate limit is the remaining lever, hence its short window.
 - **Downgrade.** `key_delivery` and the capability carry no secret. Stripping `"claim"` from a registration only makes the key arrive in the response over the same connection, as before this extension. A client that must never receive a key in a response checks `claim-key:v1` in `/v1/info` and treats an `api_key` in the response as a provider without the extension.
 - **The key in transit and at rest.** The API key appears once, in the claim response, with `Cache-Control: no-store`, over HTTPS ([07 - Security](07-security.md#transport-security); plain HTTP only inside a trusted local network, [06a](06a-local-networks.md)). The client stores it like any API key: in a file only its user can read (mode `0600`), never printed or logged.
-- **A stolen identity key.** Whoever holds the private identity key can claim an API key. That is no new power: the same holder could already sign messages as the agent and re-register with a [proof](03-registration.md#proof-of-possession). Recovery is the same as before: [rotate the keypair](08-api.md#rotate-keypair) or ask an administrator for a [reset](03-registration.md#administrator-reset). A reset or keypair rotation ends the old key's ability to claim, because the claim verifies against the key on record.
+- **A stolen identity key.** Whoever holds the private identity key can claim an API key. That is no new power: the same holder could already sign messages as the agent and re-register with a [proof](03-registration.md#proof-of-possession). Recovery is the same as before: [rotate the keypair](08-api.md#rotate-keypair), have the owner [re-pair](17-device-approval.md#1712-re-pairing-an-existing-agent-normative) the agent, or ask the provider operator for a [reset](03-registration.md#administrator-reset). A reset, a re-pair or a keypair rotation ends the old key's ability to claim, because the claim verifies against the key on record.
 
 ## 15.9 Test Vector
 

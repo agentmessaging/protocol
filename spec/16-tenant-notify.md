@@ -66,7 +66,7 @@ Notify keys are managed by a person with authority over the **whole tenant** (al
 
 - An agent API key MUST NOT be enough.
 - An owner User Key (`uk_`, 03) MUST NOT be enough. It is handed to agents in configuration and prompts, so any agent holding it could mint a tenant-wide key.
-- Ownership of some agents in the tenant MUST NOT be enough (03 allows several owners in one tenant).
+- Ownership of some agents in the tenant MUST NOT be enough. A tenant has one owner, but each of its agents can have another agent owner ([22.5.2](22-agent-lifecycle.md#2252-owner-and-assignee)).
 
 In the examples below, `<tenant administrator credential>` is such a credential, never a `uk_` User Key.
 
