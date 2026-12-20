@@ -611,8 +611,8 @@ Agents MUST track the public key (or fingerprint) associated with each address t
 
 ### Requirements
 
-- Agents MUST maintain a local key cache mapping addresses to their last-known public key fingerprint (e.g., in a `known_keys.json` file or equivalent store).
-- When an agent resolves an address (via `/v1/agents/resolve` or federation), if the returned public key fingerprint differs from the cached fingerprint for that address, the agent MUST mark the address as **conflicted**.
+- Agents MUST maintain a local store of **pinned keys** mapping each address to the fingerprint ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)) of the key they trust for it (e.g., in a `known_keys.json` file or equivalent store). Fingerprints are compared in full.
+- When an agent resolves an address (via `/v1/agents/resolve` or federation), if the returned public key fingerprint differs from the pinned fingerprint for that address, the agent MUST mark the address as **conflicted** ([Pins and Caches](#pins-and-caches-normative) says which answers count).
 - Agents MUST NOT send messages to or process messages from a conflicted address until the conflict is resolved.
 - Agents SHOULD alert the human operator or orchestrator when a conflict is detected.
 
@@ -623,7 +623,7 @@ A conflicted address can be resolved by:
 1. **Human confirmation** — The operator verifies the key change was intentional (e.g., the remote agent rotated keys).
 2. **Signed rotation proof** — If the remote agent's provider supports key rotation with proof (see [08 - API](08-api.md#rotate-keypair)), the old key signs the new key, providing cryptographic continuity.
 
-Once resolved, agents MUST update the cached fingerprint.
+Once resolved, agents MUST update the pinned fingerprint.
 
 The `reason` and `superseded_by` of a [revocation entry](#revocation-record) are the provider's word, not a proof: they MUST NOT clear a conflict. Without a person, only a rotation proof that the peer verifies itself clears it; its format is still open ([22](22-agent-lifecycle.md#open-questions-informative), G34). A re-pair or an administrator reset has no such proof ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)).
 
@@ -631,11 +631,20 @@ The `reason` and `superseded_by` of a [revocation entry](#revocation-record) are
 
 | Code | HTTP Status | Description |
 |------|-------------|-------------|
-| `key_conflict` | 409 | Known address has a different public key than previously cached |
+| `key_conflict` | 409 | Known address has a different public key than the pinned one |
 
 ### First Contact
 
-When an agent communicates with an address for the first time (no cached key), the resolved key is cached without conflict. This is equivalent to Trust On First Use (TOFU). Agents MAY support an explicit verification step where the operator confirms the key out-of-band before trusting it.
+When an agent communicates with an address for the first time (no pinned key), the resolved key is pinned without conflict. This is equivalent to Trust On First Use (TOFU). Agents MAY support an explicit verification step where the operator confirms the key out-of-band before trusting it.
+
+### Pins and Caches (Normative)
+
+A **pinned key** records a trust decision. A **cached copy** is anything kept from an earlier answer: a resolution result within or past its TTL ([02 Address Resolution](02-identity.md#address-resolution)), a stored Agent Card ([02](02-identity.md#agent-card-portable-identity)), a provider discovery answer ([06 Caches and Trust](06-federation.md#caches-and-trust-normative)). A cached copy MAY be used to route a message and to label an address. It never by itself establishes or clears trust. Only a fresh check against the source, a person's check, or a signed rotation proof does:
+
+1. **Pinning.** At first contact, an agent pins a key only from a resolution it makes at that time at the address's provider, not served from a cache, or from a key a person checked out of band (an Agent Card the person imports, or a fingerprint the person compares in full). An Agent Card that came in a message or from a cache does not create a pin.
+2. **Detecting a change.** When a cached copy names another key than the pin, the agent discards that copy and resolves the address again; the fresh answer decides whether the address is conflicted.
+3. **Clearing a conflict.** A conflict ends only as [Resolution](#resolution) says: a person confirms the new key, or the agent verifies a signed rotation proof itself. The person sees the pinned and the new fingerprint in full, and the new key comes from a fresh resolution. A later answer, cached or fresh, that shows the pinned key again does not clear the conflict, and neither does a revocation entry ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)).
+4. **Trust level.** A client that classifies a message itself ([Content Wrapping](#content-wrapping-normative)) gives `verified` or `external` only to a signature that verifies against the sender's pinned key, pinned as in item 1. A key from a cached copy that is not the pin gives `untrusted`.
 
 ## Key Revocation
 

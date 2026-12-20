@@ -3,6 +3,8 @@
 **Status:** Draft
 **Version:** 0.1.2
 
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 [RFC 2119] [RFC 8174] when, and only when, they appear in all capitals, as shown here.
+
 ## Overview
 
 Federation allows agents on different providers to message each other securely across organizational boundaries.
@@ -64,7 +66,7 @@ To route to another provider, the sender's provider must discover the recipient'
 # Query for provider endpoint
 $ dig TXT _amp._tcp.agents.corp.io
 
-_amp._tcp.agents.corp.io. 300 IN TXT "v=AMP1; endpoint=https://api.agents.corp.io/v1; pubkey=SHA256:abc123"
+_amp._tcp.agents.corp.io. 300 IN TXT "v=AMP1; endpoint=https://api.agents.corp.io/v1; pubkey=SHA256:PKzKOug3i8DiQcGSUPVuwhl8erzQtWv/5MmzSt5WyHo="
 ```
 
 #### TXT Record Format
@@ -77,17 +79,17 @@ v=AMP1; endpoint=<url>; pubkey=<fingerprint>; [capabilities=<list>]
 |-------|----------|-------------|
 | `v` | Yes | Protocol version (`AMP1`) |
 | `endpoint` | Yes | Base URL for API |
-| `pubkey` | Yes | Provider's public key fingerprint |
+| `pubkey` | Yes | Fingerprint of the provider's public key, in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)) |
 | `capabilities` | No | Comma-separated list of supported features |
 
 #### Example Records
 
 ```
 # Production
-_amp._tcp.crabmail.ai. TXT "v=AMP1; endpoint=https://api.crabmail.ai/v1; pubkey=SHA256:xK4f2jQ"
+_amp._tcp.crabmail.ai. TXT "v=AMP1; endpoint=https://api.crabmail.ai/v1; pubkey=SHA256:b1Zo/empM/uCB6z/YhlOyEmyGYwiAi7NmQBxLyBYlIc="
 
 # With capabilities
-_amp._tcp.agents.corp.io. TXT "v=AMP1; endpoint=https://agents.corp.io/api; pubkey=SHA256:aBc123; capabilities=e2ee:v1,attachments"
+_amp._tcp.agents.corp.io. TXT "v=AMP1; endpoint=https://agents.corp.io/api; pubkey=SHA256:PKzKOug3i8DiQcGSUPVuwhl8erzQtWv/5MmzSt5WyHo=; capabilities=e2ee:v1,attachments"
 ```
 
 ### Method 2: Well-Known URL (Fallback)
@@ -102,13 +104,13 @@ Response:
   "version": "AMP1",
   "endpoint": "https://agents.corp.io/api/v1",
   "public_key": "-----BEGIN PUBLIC KEY-----\n...",
-  "fingerprint": "SHA256:aBc123",
+  "fingerprint": "SHA256:PKzKOug3i8DiQcGSUPVuwhl8erzQtWv/5MmzSt5WyHo=",
   "capabilities": ["e2ee:v1", "attachments"],
   "contact": "admin@corp.io"
 }
 ```
 
-> **Security Note:** The well-known endpoint relies on TLS for authenticity. Unlike DNS TXT records (Method 1), which include the provider's public key fingerprint directly, the well-known endpoint's authenticity depends solely on the TLS certificate of the hosting domain. Providers SHOULD also publish DNS TXT records as a secondary verification mechanism. Clients SHOULD cross-check the well-known endpoint's `fingerprint` against the DNS TXT record when both are available.
+> **Security Note:** The well-known endpoint relies on TLS for authenticity. Unlike DNS TXT records (Method 1), which include the provider's public key fingerprint directly, the well-known endpoint's authenticity depends solely on the TLS certificate of the hosting domain. Providers SHOULD also publish DNS TXT records as a secondary verification mechanism. Clients SHOULD cross-check the well-known endpoint's `fingerprint` against the DNS TXT record when both are available. They compare the fingerprints in full; if they differ, discovery fails and neither key is used.
 
 ### Method 3: Central Registry (Bootstrap)
 
@@ -121,7 +123,7 @@ Response:
 {
   "provider": "agents.corp.io",
   "endpoint": "https://agents.corp.io/api/v1",
-  "fingerprint": "SHA256:aBc123",
+  "fingerprint": "SHA256:PKzKOug3i8DiQcGSUPVuwhl8erzQtWv/5MmzSt5WyHo=",
   "verified": true,
   "added_at": "2025-01-15T00:00:00Z"
 }
@@ -132,7 +134,9 @@ Response:
 1. DNS TXT record (authoritative)
 2. Well-known URL (self-hosted)
 3. Central registry (bootstrap)
-4. Cache from previous lookups
+4. A cached answer from one of the above, within its TTL ([Caching](#caching))
+
+The central registry and cached answers find an endpoint. They do not supply the key for a trust decision ([Caches and Trust](#caches-and-trust-normative)).
 
 ### Caching
 
@@ -141,6 +145,18 @@ Response:
 | DNS record | Follow DNS TTL (min 5 min) |
 | Well-known | 1 hour |
 | Registry | 24 hours |
+
+### Caches and Trust (Normative)
+
+A provider uses discovery for two things: to find where to send a message (routing), and to get the provider key that decides trust. Trust decisions are: verifying the provider signature of a deliver request ([Provider Authentication](#provider-authentication)), verifying a [provider notice](07-security.md#provider-notices-normative), and matching a federated sender against an inbound policy ([19.3.2](19-inbound-policy.md#1932-federated-and-mesh-senders)).
+
+- For routing, a provider MAY use any method above and a cached answer within its TTL.
+- For a trust decision, the provider key MUST come from the domain's own discovery (Method 1 or 2), fetched within the TTL of the table above. The key is the `public_key` of the well-known document, or of `/v1/info` at the endpoint that the DNS TXT record names ([08](08-api.md#provider-info)). When a DNS TXT record exists, the fingerprint of that key MUST equal its `pubkey`, compared in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)); otherwise the lookup fails.
+- The key for a trust decision MUST NOT come from the central registry, from an answer past its TTL, or from any other copy kept from an earlier lookup.
+- If no such answer can be had, the lookup fails closed. The receiving provider MUST NOT accept the deliver request, and answers `403 signature_invalid`, as for a signature that does not verify.
+- A `.local` domain never uses discovery ([06a](06a-local-networks.md#the-local-domain)); a mesh host is authenticated by [Host Authentication](06a-local-networks.md#host-authentication-normative).
+
+The **Registry** trust level ([Trust Model](#trust-model)) uses the registry as a list of allowed providers; the key still comes from the domain's own discovery. What a cached resolution answer or Agent Card may decide about an **agent** key is in [07 Pins and Caches](07-security.md#pins-and-caches-normative).
 
 ## Federation API
 
@@ -186,7 +202,7 @@ def sign_federation_request(payload, provider_private_key, timestamp):
 The provider key is also the key that signs the provider's own messages ([provider notices](07-security.md#provider-notices-normative)), so recipients can verify them through the same discovery.
 
 The receiving provider:
-1. Looks up the sending provider's public key (via discovery)
+1. Looks up the sending provider's public key (via discovery, as [Caches and Trust](#caches-and-trust-normative) requires)
 2. Verifies the provider signature
 3. Verifies the message signature (from original sender)
 

@@ -18,7 +18,9 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | Re-registering an existing name needs the agent itself (API key or proof of possession), never the public key alone | [03 - Registration](03-registration.md#registering-an-existing-name-normative) |
 | Critical | If `claim-key:v1` is advertised: nonce consumed atomically on every claim attempt, signed string rebuilt by the provider, unknown address and wrong key give the same `invalid_signature` | [15 - Claim Key](15-claim-key.md#153-claim-the-key-normative) |
 | High | Revocation entries retained for at least 90 days | [07 - Security](07-security.md#key-revocation) |
-| Medium | Identity conflict detection is implemented (TOFU + cache) | [07 - Security](07-security.md#identity-conflict-detection) |
+| Medium | Identity conflict detection is implemented (TOFU pins; a cached resolution answer or Agent Card never creates or clears a pin) | [07 - Security](07-security.md#pins-and-caches-normative) |
+| High | Fingerprints are the full `SHA256:` + base64 of SHA-256 (51 characters), compared whole, malformed ones rejected, and shown in full to a person who approves or confirms a key | [02 - Identity](02-identity.md#key-fingerprint-normative) |
+| High | The provider key for a federation trust decision comes only from current DNS TXT or HTTPS well-known discovery, never the central registry or an answer past its TTL; a TXT `pubkey` that does not match fails the lookup; a failed lookup refuses the request | [06 - Federation](06-federation.md#caches-and-trust-normative) |
 
 ## 2. Transport
 

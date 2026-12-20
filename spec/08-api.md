@@ -1294,10 +1294,10 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_digest_algorithm` | 422 | Digest algorithm not supported (use `sha256:`) |
 | `attachments_not_supported` | 422 | Provider does not support attachments |
 | `signature_missing` | 422 | Message signature not provided |
-| `signature_invalid` | 403 | Signature verification failed |
+| `signature_invalid` | 403 | Signature verification failed; also a federation deliver request whose provider key cannot be discovered as [06 Caches and Trust](06-federation.md#caches-and-trust-normative) requires |
 | `key_not_found` | 404 | Sender's public key not found |
 | `key_mismatch` | 403 | Public key does not match sender address |
-| `key_conflict` | 409 | Known address has a different public key than previously cached |
+| `key_conflict` | 409 | Known address has a different public key than the pinned one ([07](07-security.md#pins-and-caches-normative)) |
 | `key_revoked` | 403 | Message signed with a revoked public key |
 | `duplicate_idempotency_key` | 409 | Idempotency key was already used with a different request |
 | `agent_suspended` | 403 | The agent is suspended by the provider: its own calls (sending included), except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature |

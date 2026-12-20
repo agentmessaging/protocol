@@ -187,6 +187,23 @@ wrapper; `did:web` is a URL) — **not** blockchain-anchored methods. The client
 UUID MAY be retained as a legacy alias during migration, but the DID is the canonical,
 self-certifying principal. The Agent Card (below) carries the DID as its `id`.
 
+### Key Fingerprint (Normative)
+
+A fingerprint names one public key. AMP has one fingerprint format, for agent, person device, provider and encryption keys alike:
+
+```
+fingerprint = "SHA256:" + base64(SHA-256(key bytes))
+```
+
+- **Key bytes.** For an Ed25519 or X25519 key: the raw 32-byte public key, whatever encoding carries it (PEM, base64 or hex, as in [15.3.2](15-claim-key.md#1532-the-registered-public-key)). For RSA or ECDSA: the DER encoding of the SubjectPublicKeyInfo (the bytes inside the PEM).
+- **Length and encoding.** The full 256-bit SHA-256 value, never truncated, in standard base64 with padding ([RFC 4648 §4](https://www.rfc-editor.org/rfc/rfc4648#section-4)). A fingerprint is always 51 characters and matches `^SHA256:[A-Za-z0-9+/]{43}=$`.
+- **Comparing.** Implementations MUST compare the whole string, byte for byte (base64 is case-sensitive), or compare the raw keys. A prefix, a suffix or any shortened form MUST NOT decide that two keys are the same. A fingerprint that does not match the pattern above is malformed and MUST be rejected wherever it is received: an Agent Card, a resolution answer, a DNS TXT `pubkey`, a well-known document, a revocation entry or an `X-AMP-Key-Revoked` header.
+- **Showing to a person.** Wherever a person is asked to compare, approve or confirm a key (a device approval or re-pair, [17](17-device-approval.md#173-approval-normative); a key change or a first-contact check, [07](07-security.md#identity-conflict-detection)), the fingerprint MUST be shown in full. A user interface MAY split it into groups for reading, but MUST NOT leave characters out. A shortened form MAY label a key in a list, but a person MUST NOT be asked to decide on it.
+
+Why the full value: with a shortened fingerprint, an attacker can generate keys until one has a fingerprint that starts and ends like the target's, and a person or a program that compares only those characters accepts it.
+
+Some examples in this specification shorten fingerprints with `...` (`SHA256:xK4f...2jQ=`). Real values are always full length.
+
 ## Multi-Provider Identity
 
 Agents MAY register with multiple providers to reach agents on different networks. Each registration creates a new address that shares the same underlying keypair.
@@ -354,7 +371,7 @@ An Agent Card is a signed, portable identity document that allows agents to veri
 | `alias` | string | No | Human-readable name |
 | `public_key` | string | Yes | PEM-encoded public key |
 | `key_algorithm` | string | Yes | Key algorithm (e.g., `"Ed25519"`) |
-| `fingerprint` | string | Yes | Key fingerprint (`SHA256:<base64>`) |
+| `fingerprint` | string | Yes | Key fingerprint ([Key Fingerprint](#key-fingerprint-normative)) |
 | `provider_endpoint` | string | No | Provider API base URL |
 | `capabilities` | array | No | Agent capabilities (see [08 - API](08-api.md#resolve-agent-address)) |
 | `issued_at` | string | Yes | ISO 8601 timestamp of card creation |
@@ -399,7 +416,7 @@ def sign_agent_card(card_fields, private_key):
 3. Prepend `"amp-agent-card-v1\n"`.
 4. Verify the signature against the `public_key` in the card.
 5. Verify that `expires_at` is in the future.
-6. Verify that the `fingerprint` matches the `public_key`.
+6. Verify that the `fingerprint` equals the fingerprint of the `public_key` ([Key Fingerprint](#key-fingerprint-normative)).
 
 If any step fails, the card MUST be rejected.
 
@@ -407,7 +424,7 @@ If any step fails, the card MUST be rejected.
 
 - `GET /v1/agents/me/card` — Returns the current agent's signed Agent Card. Providers MUST generate the card on demand using the agent's registered public key and address.
 - Agents MAY also generate cards locally using their private key, without involving the provider.
-- When importing a card, agents MUST verify the signature and expiration before caching the address-to-key mapping.
+- When importing a card, agents MUST verify the signature and expiration before storing the address-to-key mapping. A card is signed by the key it names, so it does not prove that the key belongs to the address: a card creates or changes a pinned key only as [07 Pins and Caches](07-security.md#pins-and-caches-normative) says.
 
 ### Relationship to Provider Resolution
 
@@ -449,7 +466,7 @@ To send a message, the sender must resolve the recipient's address:
 1. Parse the address into components
 2. If cross-provider, discover the provider's endpoint
 3. Query the provider for the recipient's public key
-4. Cache the result (TTL: 1 hour)
+4. Cache the result (TTL: 1 hour). A cached result is enough to route a message. It never by itself establishes or clears trust in a key ([07 Pins and Caches](07-security.md#pins-and-caches-normative)).
 
 ### Resolution API
 

@@ -504,7 +504,7 @@ openssl pkeyutl -sign -inkey private.pem -rawin -in /tmp/msg.txt | base64 | tr -
 
 Recipients MUST verify signatures before trusting a message:
 
-1. Fetch sender's public key from their provider (or use cached key)
+1. Get the sender's public key: the pinned key for the sender's address, or a fresh resolution at their provider. A cached key is not enough to trust a message ([07 Pins and Caches](07-security.md#pins-and-caches-normative))
 2. Recreate the canonical string from message fields
 3. Verify according to key algorithm
 
