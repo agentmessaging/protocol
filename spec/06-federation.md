@@ -79,7 +79,7 @@ v=AMP1; endpoint=<url>; pubkey=<fingerprint>; [capabilities=<list>]
 |-------|----------|-------------|
 | `v` | Yes | Protocol version (`AMP1`) |
 | `endpoint` | Yes | Base URL for API |
-| `pubkey` | Yes | Fingerprint of the provider's public key, in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)) |
+| `pubkey` | Yes | Fingerprint of the provider's public key, in full ([02 Key Fingerprint](02-identity.md#key-fingerprint-normative)). A receiver ignores a record without it for key agreement ([Caches and Trust](#caches-and-trust-normative) item 3) |
 | `capabilities` | No | Comma-separated list of supported features |
 
 Each record names one key. A domain MAY publish several `v=AMP1` records with the same `endpoint`, one per key, while it rotates its key ([Provider Key Rotation](#provider-key-rotation)).
