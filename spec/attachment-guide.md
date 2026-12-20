@@ -756,7 +756,7 @@ Receiving providers SHOULD NOT trust `scan_status` in federated attachment metad
 Providers can advertise attachment support in DNS TXT records:
 
 ```
-_amp._tcp.crabmail.ai. TXT "v=AMP1; endpoint=https://api.crabmail.ai/v1; pubkey=SHA256:xK4f2jQ; capabilities=e2ee:v1,attachments"
+_amp._tcp.crabmail.ai. TXT "v=AMP1; endpoint=https://api.crabmail.ai/v1; pubkey=SHA256:b1Zo/empM/uCB6z/YhlOyEmyGYwiAi7NmQBxLyBYlIc=; capabilities=e2ee:v1,attachments"
 ```
 
 ---

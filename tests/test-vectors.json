@@ -318,5 +318,65 @@
         }
       }
     ]
+  },
+
+  "key_fingerprint": {
+    "_description": "Key fingerprints (02 - Identity, Key Fingerprint). fingerprint = \"SHA256:\" + canonical standard base64 with padding of SHA-256(key bytes). Key bytes: raw 32 bytes for Ed25519 and X25519; DER SubjectPublicKeyInfo for RSA and ECDSA (named curve, uncompressed point). Pattern: ^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
+    "test_cases": [
+      {
+        "id": "fp-001",
+        "description": "Ed25519, RFC 8032 test 1 public key: hash the raw 32 bytes",
+        "input": {
+          "key_algorithm": "Ed25519",
+          "public_key_raw_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+        },
+        "expected": {
+          "fingerprint": "SHA256:If4x36FUomFia/hUBG/SJxt77UtqvkWqWId+9H+XIbk="
+        }
+      },
+      {
+        "id": "fp-002",
+        "description": "X25519, RFC 7748 section 6.1 Alice's public key: hash the raw 32 bytes",
+        "input": {
+          "key_algorithm": "X25519",
+          "public_key_raw_hex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+        },
+        "expected": {
+          "fingerprint": "SHA256:MAyclgO5Kks57TlYv5JAEUgE20/TcwEsDKR0MtY0Ja4="
+        }
+      },
+      {
+        "id": "fp-003",
+        "description": "RSA 2048: hash the DER SubjectPublicKeyInfo (rsaEncryption, NULL parameters)",
+        "input": {
+          "key_algorithm": "RSA",
+          "spki_der_base64": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx0nUE2hIAG9v4SwEchpPfa/Ec+RHiz+LqOJxrcfZJ6J0/7lCEZI3pF6ebstwp1jaOe/ce0Z1jPuZVDtnbPW0NTf7xTtZsbqAvL16vzwsEjUDYo/du4jfGPK+l3FmHA6j7yt+gc300NT+E36iW5mIuzhzSPUXamA2Ijl7phz2fC1bLVgxufaxVGoc2OVhoukfk6n0caP7BXBRiMdr5y3fDcS0oESTD/PqI3MDGBF6XnvXxoJ8WMha8kd1ChwG5yyaN6ljO/SR46QhEGBubRtHmXerHarT7hAPfeVwI+6uiHUZPf0qzZMryhzRDnci27oIARjdQKU14bh9d29FQQfnOQIDAQAB"
+        },
+        "expected": {
+          "fingerprint": "SHA256:od2G5k7LaT0MYMMAuAc6vLVDTt6JD8h6SoJCaUbeRYk="
+        }
+      },
+      {
+        "id": "fp-004",
+        "description": "ECDSA P-256, RFC 6979 A.2.5 public key: hash the DER SubjectPublicKeyInfo with namedCurve and an uncompressed point",
+        "input": {
+          "key_algorithm": "ECDSA-P256",
+          "spki_der_base64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8maQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ=="
+        },
+        "expected": {
+          "fingerprint": "SHA256:Wnp4zKSg9CDZvGK7Zpw8J1njn3I9OuENy+DwgVoH7NQ="
+        }
+      },
+      {
+        "id": "fp-005",
+        "description": "Non-canonical base64 (non-zero padding bits) decodes to the same hash as fp-001 but is malformed and MUST be rejected",
+        "input": {
+          "fingerprint": "SHA256:If4x36FUomFia/hUBG/SJxt77UtqvkWqWId+9H+XIbl="
+        },
+        "expected": {
+          "valid": false
+        }
+      }
+    ]
   }
 }

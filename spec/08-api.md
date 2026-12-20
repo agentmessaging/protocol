@@ -67,6 +67,7 @@ Response: 200 OK
   "version": "amp/0.1",
   "public_key": "-----BEGIN PUBLIC KEY-----\n...",
   "fingerprint": "SHA256:xK4f...2jQ=",
+  "public_keys": ["-----BEGIN PUBLIC KEY-----\n..."],
   "capabilities": ["federation", "webhooks", "websockets", "attachments", "notify:v1"],
   "registration_modes": ["open"],
   "rate_limits": {
@@ -251,6 +252,7 @@ Response: 200 OK
 ```http
 GET /v1/agents/resolve/backend-architect@23blocks.crabmail.ai
 Authorization: Bearer <api_key>
+Cache-Control: no-cache
 
 Response: 200 OK
 {
@@ -263,6 +265,10 @@ Response: 200 OK
   "capabilities": ["attachments", "threading", "priority", "webhooks"]
 }
 ```
+
+`Cache-Control: no-cache` (optional) asks for a fresh answer: the provider MUST NOT answer from a cached result, and for a remote address asks the address's provider again ([02 Address Resolution](02-identity.md#address-resolution)). The provider MAY merge concurrent fresh requests for one address into one lookup, and MAY limit fresh requests per caller and address, answering `429 rate_limited` above the limit. A client that gets `429` at first contact pins nothing ([07 Pins and Caches](07-security.md#pins-and-caches-normative)).
+
+`public_keys` in `/v1/info` lists the provider's current keys during a key rotation ([06 Provider Key Rotation](06-federation.md#provider-key-rotation)).
 
 > **Agent Capabilities:** The optional `capabilities` array declares what the resolved agent supports. This allows senders to adapt their messages (e.g., skip attachments if the recipient does not support them). Standard capability tokens:
 >
@@ -986,7 +992,7 @@ Content-Type: application/json
 Response: 200 OK
 {
   "rotated": true,
-  "fingerprint": "SHA256:newfingerprint..."
+  "fingerprint": "SHA256:7B/l...6Tho="
 }
 ```
 
@@ -1294,10 +1300,10 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_digest_algorithm` | 422 | Digest algorithm not supported (use `sha256:`) |
 | `attachments_not_supported` | 422 | Provider does not support attachments |
 | `signature_missing` | 422 | Message signature not provided |
-| `signature_invalid` | 403 | Signature verification failed |
+| `signature_invalid` | 403 | Signature verification failed; also a federation deliver request whose provider key lookup completed but no agreed key verifies, the lookup found no key, or a value is malformed ([06 Caches and Trust](06-federation.md#caches-and-trust-normative)) |
 | `key_not_found` | 404 | Sender's public key not found |
 | `key_mismatch` | 403 | Public key does not match sender address |
-| `key_conflict` | 409 | Known address has a different public key than previously cached |
+| `key_conflict` | 409 | Known address has a different public key than the pinned one ([07](07-security.md#pins-and-caches-normative)) |
 | `key_revoked` | 403 | Message signed with a revoked public key |
 | `duplicate_idempotency_key` | 409 | Idempotency key was already used with a different request |
 | `agent_suspended` | 403 | The agent is suspended by the provider: its own calls (sending included), except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature |
@@ -1327,6 +1333,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `method_not_allowed` | 405 | The endpoint does not accept this HTTP method; the answer carries `Allow` ([21](21-message-status.md#2113-errors-normative)) |
 | `delivery_failed` | — | Message status `error` only: the provider stopped trying to deliver or forward, or a remote provider or host refused with a code this provider does not pass on ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `message_rejected` | — | Message status `error` only: a reviewer rejected the quarantined message; no detection details ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
+| `provider_key_unavailable` | 503 | Federation deliver: the receiving provider could not complete the lookup of the sending provider's key (DNS timeout or `SERVFAIL`, well-known `5xx`, TLS or network failure), DNS TXT and well-known disagree on the key, or its fresh re-fetch budget for the domain is used up. Carries `Retry-After` and `retry_after`; the sending provider keeps the message and retries ([06 Caches and Trust](06-federation.md#caches-and-trust-normative)) |
 | `recipient_queue_full` | 503 | The recipient's queue is full, or the sender's or sending provider's share of it is used up ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). Answered on route, WebSocket, mesh and federation deliver with `Retry-After` and a body `retry_after`, which do not depend on the recipient's state, the same for an active, paused or expired recipient and one in a turned-off workspace, and only after the hidden-address check of [19.4](19-inbound-policy.md#194-hidden-addresses-normative). Also a message status `error` code: the queue was full when the copy had to be queued ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `message_removed` | — | Message status `error` only: an administrator removed the waiting copy ([21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) |
 | `internal_error` | 500 | Server error |
