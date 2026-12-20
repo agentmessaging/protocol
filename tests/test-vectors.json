@@ -298,5 +298,25 @@
         }
       }
     ]
+  },
+  "device_approval_poll": {
+    "_description": "Device-approval poll signed string (17 - Device Approval). sign = \"amp-device-poll:v1|\" + host + \"|\" + device_code + \"|\" + timestamp_ms (decimal); signature = base64(ed25519 signature over UTF-8 sign), with padding. Ed25519 signatures are deterministic, so the signature is exact. The key is RFC 8032 test 1.",
+    "test_cases": [
+      {
+        "id": "devpoll-001",
+        "description": "Poll for a device request created with the RFC 8032 test 1 key, device_code = bytes 0x20..0x3f",
+        "input": {
+          "private_key_seed_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+          "public_key_raw_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+          "host": "api.amp.example.com",
+          "device_code": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+          "timestamp_ms": 1797508805000
+        },
+        "expected": {
+          "sign": "amp-device-poll:v1|api.amp.example.com|ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8|1797508805000",
+          "signature_base64": "utQNqo+ZMbOvRsnWDeG2ut9ufKJ8CQLen/jzHx7kCT81xHlTQUUHCXNy8AVji1u8R9xjh47sxxicYIZDV4TTBw=="
+        }
+      }
+    ]
   }
 }

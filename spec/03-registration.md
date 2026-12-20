@@ -468,6 +468,10 @@ Response:
 
 On a provider that advertises `registration-code:v1`, a signed-in person can mint a one-time code for one tenant, optionally pinned to one public key, and give it to one agent, which registers with it in the place of a User Key: one registration, at most 15 minutes, never for an existing name. The person who minted the code becomes the owner. [18 - Registration Codes](18-registration-codes.md#overview) also says how an agent chooses between claim or proof (15, 03), a registration code (18), device approval (17) and the User Key.
 
+### Device Approval
+
+On a provider that advertises `device-approval:v1`, an agent can register with no User Key: it asks for a device request, its person approves it once in the browser (seeing the agent's name, runtime and key fingerprint), and the agent collects its address and API key with a poll signed by its identity key; the agent is created only then. The approving person becomes the owner. See [17 - Device Approval](17-device-approval.md).
+
 ### Owner-Based Agent Management
 
 With owner authentication, providers can offer owner-scoped management:

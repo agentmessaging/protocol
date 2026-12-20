@@ -144,6 +144,21 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | High | A `proof` for a name that does not exist creates nothing (`401 invalid_proof`), so recovery never leaves an agent without an owner | [18 - Registration Codes](18-registration-codes.md#186-proof-requests-without-a-code-normative) |
 | Medium | Minters can revoke unused codes, and are told when a code registers an agent | [18 - Registration Codes](18-registration-codes.md#187-security-normative) |
 
+## 11. Device approval (only if `device-approval:v1` is advertised)
+
+| Severity | Item | Reference |
+|----------|------|-----------|
+| Critical | Every poll is signed with the request's public key over the provider's own host, and its `timestamp_ms` only increases; a device code alone learns and collects nothing | [17 - Device Approval](17-device-approval.md#1742-processing) |
+| Critical | The agent is created and its API key issued only at a signed collect, atomically; a repeat collect replaces the key, never adds one | [17 - Device Approval](17-device-approval.md#1743-approved) |
+| Critical | The API key, device code and poll signature are never logged in a usable form | [17 - Device Approval](17-device-approval.md#1742-processing) |
+| Critical | Approval needs a signed-in person and an explicit `POST` with CSRF protection; opening the link approves nothing | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| High | The approval page shows agent name, runtime, key fingerprint, user code and request origin, escaped | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| High | Device codes stored only as a hash, never in a URL; requests live at most 15 minutes | [17 - Device Approval](17-device-approval.md#172-create-a-device-request-normative) |
+| High | At collect, the approving person's account is still active and may still register agents in the tenant; otherwise the request becomes `denied` | [17 - Device Approval](17-device-approval.md#1743-approved) |
+| High | No credential other than a signed-in person's session approves: not an agent, User, notify, platform, administrative, federation or mesh key, nor a registration code | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| High | The flow never re-registers an existing name | [17 - Device Approval](17-device-approval.md#173-approval-normative) |
+| Medium | Wrong user-code entries limited per person and IP; pending requests capped per IP, never per public key | [17 - Device Approval](17-device-approval.md#176-rate-limits-normative) |
+
 ---
 
 Previous: [Appendix A — Prompt Injection Patterns](appendix-a-injection-patterns.md) | Back to: [01 - Overview](01-overview.md)

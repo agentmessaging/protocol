@@ -300,7 +300,7 @@ A client MUST check `/v1/info` for the capability before it registers with a cod
 
 ## 18.12 Errors (Normative)
 
-Error bodies use the [standard format](08-api.md#error-format). `invalid_registration_code` is defined here. `agent_limit_reached` is the agent-quota error that [20](20-platform-api.md#2011-errors-normative) also uses; 08 lists it once for both. The others are existing codes of 03 and 08.
+Error bodies use the [standard format](08-api.md#error-format). `invalid_registration_code` is defined here. `agent_limit_reached` is the agent-quota error of 08, which [20](20-platform-api.md#2011-errors-normative) also uses. The others are existing codes of 03 and 08.
 
 | Code | HTTP Status | Endpoint | Meaning |
 |------|-------------|----------|---------|
@@ -334,4 +334,4 @@ Error bodies use the [standard format](08-api.md#error-format). `invalid_registr
 
 ---
 
-Previous: [17 - Device Approval](17-device-approval.md) | Next: [19 - Tenant Inbound Policy](19-inbound-policy.md)
+Previous: [17 - Device Approval](17-device-approval.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)

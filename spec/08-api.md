@@ -93,6 +93,8 @@ When `"e2ee:v1"` is listed, the provider supports end-to-end encrypted payloads:
 
 When `"claim-key:v1"` is listed, the provider issues API keys against a signed one-time challenge (`POST /v1/auth/claim-key/challenge`, `POST /v1/auth/claim-key`) and accepts `key_delivery` in registration (see [15 - Claim Key](15-claim-key.md)).
 
+When `"device-approval:v1"` is listed, the provider registers agents through a person's approval: `POST /v1/auth/device-requests` and the signed poll `POST /v1/auth/device-requests/poll` (see [17 - Device Approval](17-device-approval.md), Draft).
+
 When `"attachments:afp"` is listed, the provider accepts `afp` attachments (see [04 - Messages](04-messages.md#afp-attachments)). It never stores or scans them, so `attachment_limits` does not apply to them.
 
 When `"tenant-notify:v1"` is listed, the provider accepts a `notify.auth` first frame on `/v1/ws` from a tenant notify key, sends `notify.connected`, `pending.summary` and `message.queued` events, and serves `/v1/tenants/{tenant}/notify-keys` (see [16 - Tenant Notification Stream](16-tenant-notify.md), Draft).
@@ -905,6 +907,47 @@ Response: 200 OK
 
 The new key replaces every previous API key of the agent at once ([15.3.1](15-claim-key.md#1531-the-previous-key)).
 
+#### Device Approval
+
+Optional (`device-approval:v1`). No authentication: a person approves the request in the browser, and the poll is signed with the agent's identity key. Full rules in [17 - Device Approval](17-device-approval.md).
+
+```http
+POST /v1/auth/device-requests
+Content-Type: application/json
+
+{
+  "agent_name": "backend-architect",
+  "public_key": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "runtime": "claude-code"
+}
+
+Response: 200 OK
+{
+  "device_code": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "user_code": "WDJB-MJHT",
+  "verification_url": "https://amp.example.com/device",
+  "verification_url_complete": "https://amp.example.com/device?user_code=WDJB-MJHT",
+  "expires_in": 600,
+  "poll_interval": 5
+}
+```
+
+```http
+POST /v1/auth/device-requests/poll
+Content-Type: application/json
+
+{
+  "device_code": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "timestamp_ms": 1797508805000,
+  "signature": "<base64 Ed25519 signature over amp-device-poll:v1|host|device_code|timestamp_ms>"
+}
+
+Response: 200 OK
+{ "status": "pending" }
+```
+
+`status` is `pending`, `slow_down`, `approved` (the agent is created now; the body is the [registration response](03-registration.md#registration-response) with its address and API key), `denied` or `expired` ([17.5](17-device-approval.md#175-poll-results-normative)).
+
 #### Revoke API Key
 
 ```http
@@ -1106,11 +1149,14 @@ The server MUST close the connection if no valid `auth` message is received with
 | `invalid_proof` | 401 | Registration proof does not verify, is outside the time window, or was already used; with `registration-code:v1`, also a proof for a name that does not exist ([18.6](18-registration-codes.md#186-proof-requests-without-a-code-normative)) |
 | `invalid_registration_code` | 401 | Registration code is malformed, unknown, expired, used, revoked or past its attempt cap, the key does not match its pin, or its minter may no longer add agents (not distinguished) ([18](18-registration-codes.md#1812-errors-normative)) |
 | `invalid_nonce` | 401 | Claim-key nonce is unknown, expired, already used, or issued for another address ([15](15-claim-key.md#156-errors-normative)) |
-| `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished) |
+| `invalid_signature` | 401 | Claim-key signature does not verify, or no agent has the address (not distinguished); device-approval poll signature does not verify ([17](17-device-approval.md#177-errors-normative)) |
+| `stale_timestamp` | 401 | Device approval: valid poll signature, but `timestamp_ms` not greater than the last accepted one (`details.last_timestamp_ms`) |
+| `invalid_device_code` | 401 | Device approval: no request has this device code (never issued, or no longer retained) ([17](17-device-approval.md#177-errors-normative)) |
 | `agent_expired` | 403 | Claim key: the agent's registration has expired (only after a valid signature) |
 | `agent_disabled` | 403 | Claim key: the agent is disabled (only after a valid signature) |
 | `forbidden` | 403 | Insufficient permissions |
 | `tenant_access_denied` | 403 | The caller may not register agents in this tenant ([03](03-registration.md#403-forbidden-tenant-access)); minting a registration code for a tenant that does not exist or where the caller may not add agents (not distinguished, [18](18-registration-codes.md#183-minting-a-code-normative)) |
+| `agent_limit_reached` | 403 | The agent quota for the owner or tenant is full (any path that creates an agent, for example [18](18-registration-codes.md#1812-errors-normative)) |
 | `not_found` | 404 | Resource not found |
 | `name_taken` | 409 | Agent name already exists |
 | `key_already_registered` | 409 | The public key belongs to another agent ([03](03-registration.md#409-conflict-duplicate-public-key)) |
@@ -1162,6 +1208,8 @@ The server MUST close the connection if no valid `auth` message is received with
 | `GET`, `DELETE /v1/auth/registration-codes` | 30/min per person (example) |
 | `POST /v1/auth/claim-key/challenge` | 10/min per address, 30/min per client IP (example, [15.7](15-claim-key.md#157-rate-limits-normative)) |
 | `POST /v1/auth/claim-key` | 10/min per address, 30/min per client IP (example) |
+| `POST /v1/auth/device-requests` | 10/min per client IP, at most 20 pending per client IP (example, [17.6](17-device-approval.md#176-rate-limits-normative)) |
+| `POST /v1/auth/device-requests/poll` | 60/min per client IP, and no faster than `poll_interval` per request (example) |
 | `notify.auth` (WebSocket) | 10/min per client address (example, [16.6](16-tenant-notify.md#166-rate-limits-normative)) |
 | `POST /v1/tenants/{tenant}/notify-keys` | 10/min per caller (example) |
 | `GET`, `DELETE /v1/tenants/{tenant}/notify-keys` | 30/min per caller (example) |
