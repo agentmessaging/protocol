@@ -214,7 +214,7 @@ The provider MUST NOT log the API key, the device code or the signature in a for
 
 ### 17.4.3 Approved
 
-When the request is `approved` and not yet collected, the provider MUST, in one atomic step per request: register the agent exactly as `POST /v1/register` would with the recorded tenant, name and owner and the request's public key and fields (every check of [03](03-registration.md) applies again, and the approving person's account MUST still be active, the person MUST still be allowed to register agents in the recorded tenant, and the tenant MUST NOT be turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)); if one of these now fails, the request becomes `denied`), generate its API key ([format](03-registration.md#key-format)), store it hashed, mark the request `collected`, and return the key in this response.
+When the request is `approved` and not yet collected, the provider MUST, in one atomic step per request: register the agent exactly as `POST /v1/register` would with the recorded tenant, name and owner and the request's public key and fields (every check of [03](03-registration.md) applies again, and the approving person's account MUST still be active, the person MUST still be allowed to register agents in the recorded tenant, and the tenant MUST NOT be turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)); if one of these now fails, the request becomes `denied`; when the cause is a turned-off workspace, the person approves again with a new request after turning it back on), generate its API key ([format](03-registration.md#key-format)), store it hashed, mark the request `collected`, and return the key in this response.
 
 ```http
 Response: 200 OK
@@ -255,7 +255,7 @@ A repeat poll issues a key **only while the request's public key is still the ag
 | 200 | `"status": "pending"` | The person has not decided | Wait `poll_interval` seconds, poll again |
 | 200 | `"status": "slow_down"` | Polled faster than `poll_interval`. Carries the new `poll_interval` | Use the new interval from now on |
 | 200 | `"status": "approved"` | Registered; the body is the registration response ([17.4.3](#1743-approved)) | Store the identity, stop polling, delete the device code |
-| 200 | `"status": "denied"` | The person denied it. Nothing was registered | Stop. A new attempt needs a new request |
+| 200 | `"status": "denied"` | The person denied it, or a check at collect failed (for example the workspace is turned off, [22.2.2](22-agent-lifecycle.md#2222-workspace-states)). Nothing was registered | Stop. A new attempt needs a new request |
 | 200 | `"status": "expired"` | `expires_in` passed without a decision, or a repeat poll whose key was replaced ([17.4.3](#1743-approved)) | Stop. A new attempt needs a new request |
 | 400 | `invalid_request` | Malformed body | Fix the client |
 | 401 | `invalid_device_code` | Never issued, or no longer retained | Stop. Start again with a new request |
