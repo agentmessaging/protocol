@@ -303,4 +303,4 @@ A provider advertises the extension in `/v1/info`:
 
 ---
 
-Previous: [15 - Claim Key](15-claim-key.md) | Next: [Appendix A - Injection Patterns](appendix-a-injection-patterns.md)
+Previous: [15 - Claim Key](15-claim-key.md) | Next: [17 - Device Approval](17-device-approval.md)
