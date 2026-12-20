@@ -12,7 +12,7 @@ This section keeps that division and adds the minimum two things interoperable c
 
 Everything here is optional. A provider that does not advertise `notify:v1` is unaffected, and nothing in Sections 01-11 changes meaning.
 
-Sections are marked **Informative** (guidance) or **Normative** (applies to a provider that advertises the capability named in the heading).
+Sections are marked **Informative** (guidance) or **Normative** (applies to a provider that advertises the capability named in the heading). The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 [RFC 2119] [RFC 8174] when, and only when, they appear in all capitals, as shown here.
 
 ## 12.1 Principles (Informative)
 
@@ -45,6 +45,8 @@ A route response and a `message.delivered` receipt (Section 05) MUST state **how
 | `queued` | Placed in the relay queue | That the recipient knows it is there |
 
 A provider MUST NOT report `read` unless the recipient called the read endpoint or acknowledged the message. When a receipt was requested and the sender cannot be reached to receive it (for example the sender has no open WebSocket), the provider MUST either retain the receipt for retrieval or state in the route response that the receipt will not be delivered. It MUST NOT leave the sender to assume it was sent.
+
+Where [05 Receipts Across Tenants](05-routing.md#receipts-across-tenants) holds a receipt back, the retain-or-state rule above applies from the time 05 allows the receipt, not before. A receipt that 05 withholds (a short TTL in the held view) is not a receipt that could not be delivered: the provider does not send or retain it, and the route response need not say so.
 
 ## 12.3 A cheap "what is new" call (Normative for `notify:v1` providers with a relay queue)
 
