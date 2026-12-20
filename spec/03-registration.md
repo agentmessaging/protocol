@@ -141,7 +141,7 @@ When `POST /v1/register` names an agent that already exists in the scope:
 | Registered with a key | Issue a new API key only when the caller is [the agent itself](#who-is-the-agent-itself). Otherwise `401 proof_required` | `409 name_taken`, unless the provider operator [resets](#administrator-reset) the key |
 | Known to the provider, no key registered yet (for example an agent the provider created) | Only the agent itself or the provider operator may register the first key. Otherwise `409 name_taken` | same |
 
-A new name is registered as before, with one exception on every provider: **a proof never creates an agent**. A request with a `proof` for a name that does not exist gets `401 invalid_proof`, the answer for a proof that fails ([Proof of Possession](#proof-of-possession) step 1). A name held after a deletion ([Deregistration](#deregistration)) gets `409 name_taken`.
+A new name is registered as before, with one exception on every provider: **a proof never creates an agent**. A request with a `proof` for a name that does not exist gets `401 invalid_proof`, the answer for a proof that fails ([Proof of Possession](#proof-of-possession) step 1); on a [platform-only deployment](20-platform-api.md#2027-platform-only-deployments) it gets `403 registration_closed`, as every self-registration does there. A name held after a deletion ([Deregistration](#deregistration)) gets `409 name_taken`.
 
 A re-registration that succeeds MUST NOT change the agent's address, `agent_id` or public key. When it issues an API key, it MUST end every earlier API key of the agent at once, in the same atomic step, and close the sessions opened with them, as a claim does ([15.3.1](15-claim-key.md#1531-the-previous-key)); so does a re-registration with `"key_delivery": "claim"` ([15.5](15-claim-key.md#155-registration-with-key_delivery-normative)). A leaked key does not survive a recovery ([22.6.1](22-agent-lifecycle.md#2261-lost-keys)).
 
@@ -419,7 +419,7 @@ The User Key is:
 - **Long-lived, revocable**: it has no expiry of its own. The person can replace it (the old key stops at once) or revoke it. It also ends when the person is no longer allowed to add agents to the tenant, or the account is suspended or deleted.
 - **Simple**: easy for users to copy into their agents' configuration.
 
-Keys issued earlier in the form `uk_<base64url(owner_identifier)>` can be computed by anyone who knows the owner id. A provider that issued them SHOULD replace them and refuse them.
+Keys issued earlier in the form `uk_<base64url(owner_identifier)>` can be computed by anyone who knows the owner id. A provider that issued them MUST refuse them after a migration window that it announces to their owners, and SHOULD help the owners replace them before it ends.
 
 #### Registration with User Key
 
@@ -475,6 +475,7 @@ Cache-Control: no-store
 ```
 
 - A `POST` issues a new key for that person and tenant and ends the previous one at once. The key appears in this answer only.
+- Earlier versions of this section read the key with `GET /v1/auth/user-key`. That call no longer exists: a key is shown only once, when it is issued. This is a breaking change for clients that used the `GET`.
 - `DELETE /v1/auth/user-key?tenant=23blocks` revokes it: `204 No Content`.
 - The person MUST be allowed to add agents to the tenant. A tenant that does not exist and one where the person is not allowed to add agents get the same `403 tenant_access_denied`.
 - A User Key, an agent API key or any other credential handed to agents MUST NOT call this endpoint (`401 unauthorized`).
@@ -489,7 +490,7 @@ On a provider that advertises `registration-code:v1`, a signed-in person can min
 
 ### Owner-Based Agent Management
 
-With owner authentication, providers can offer owner-scoped management. The **owner** of an agent is the person who created it: the User Key owner, the approving person (17), the code minter (18), or the tenant owner for platform agents (20). The tenant owner or an admin can move ownership to another member, and ownership moves to the tenant owner when the owner leaves ([22.5.2](22-agent-lifecycle.md#2252-owner-and-assignee)). Pause, resume, end dates and the other operations, and who may do each, are in [22 - Agent Lifecycle](22-agent-lifecycle.md#225-agents-normative).
+With owner authentication, providers can offer owner-scoped management. The **owner** of an agent is the person who created it: the User Key owner, the approving person (17), the code minter (18), or the tenant owner for platform agents (20). The tenant owner or an admin can move ownership to another person with a role in the tenant, and ownership moves to the tenant owner when the owner leaves ([22.5.2](22-agent-lifecycle.md#2252-owner-and-assignee)). Pause, resume, end dates and the other operations, and who may do each, are in [22 - Agent Lifecycle](22-agent-lifecycle.md#225-agents-normative).
 
 #### List Owned Agents
 

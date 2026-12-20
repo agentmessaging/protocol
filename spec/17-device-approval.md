@@ -246,6 +246,8 @@ With `"key_delivery": "claim"` in the request, the response has `"key_delivery":
 
 A `collected` request stays answerable for at least the request's original `expires_in` after collection. A poll on it that passes steps 4 and 5 gets the same response again, with a **new** API key that replaces every API key issued for the agent before, at once and atomically, as in [15.3.1](15-claim-key.md#1531-the-previous-key). The signature proves possession of the agent's identity key, so this hands out nothing a [claim](15-claim-key.md) would not. This recovers a response lost to a broken connection, and of two concurrent polls the later one wins. With `"key_delivery": "claim"` a repeat issues no key.
 
+A repeat poll issues a key **only while the request's public key is still the agent's registered key and is not on the [revocation list](07-security.md#key-revocation)**. After a rotation, a reset, a re-pair or a delete it answers `{"status": "expired"}` and changes nothing, so a key that was replaced cannot get API keys back through an old request.
+
 ## 17.5 Poll Results (Normative)
 
 | HTTP | `status` / `error` | Meaning | Client action |
@@ -285,7 +287,7 @@ Error bodies use the [standard format](08-api.md#error-format).
 |------|-------------|----------|---------|
 | `invalid_request` | 400 | poll | Missing or malformed field |
 | `missing_field` | 400 | create | Required field missing |
-| `invalid_field` | 400 | create | `agent_name` malformed, `public_key` not a decodable Ed25519 key, `key_algorithm` not `Ed25519`, `key_delivery` unknown or `"claim"` without `claim-key:v1`, `runtime` or `metadata` too long |
+| `invalid_field` | 400 | create | `agent_name` malformed, `public_key` not a decodable Ed25519 key, `key_algorithm` not `Ed25519`, `key_delivery` unknown or `"claim"` without `claim-key:v1`, `address` malformed or its local part not equal to `agent_name` ([17.12](#1712-re-pairing-an-existing-agent-normative)), `runtime` or `metadata` too long |
 | `invalid_device_code` | 401 | poll | No request has this device code: never issued, or no longer retained |
 | `invalid_signature` | 401 | poll | The signature does not verify with the request's public key and this provider's host |
 | `stale_timestamp` | 401 | poll | Valid signature, but `timestamp_ms` is not greater than the last accepted one. `details.last_timestamp_ms` gives that value |
@@ -354,26 +356,29 @@ A complete request, approval and poll exchange is in `examples/device-approval.j
 
 An agent that lost its private key (a rebuilt machine, a lost disk) cannot prove possession, claim or rotate its keypair. Its **owner** ([22.5.2](22-agent-lifecycle.md#2252-owner-and-assignee)) binds a new key to the **same address and `agent_id`** with one approval ([22.6.1](22-agent-lifecycle.md#2261-lost-keys)). Everything in 17.2 to 17.11 applies, except as follows.
 
-1. **Request.** The agent makes a new key pair and creates a device request ([17.2](#172-create-a-device-request-normative)) with `address` set to the existing agent's address and `agent_name` set to its local part. As for every request, the provider does not check at this step whether the address exists, so the answer says nothing about it.
+1. **Request.** The agent makes a new key pair and creates a device request ([17.2](#172-create-a-device-request-normative)) with `address` set to the existing agent's address and `agent_name` set to its local part. As for every request, the provider does not check at this step whether the address exists, so the answer says nothing about it. The provider ignores `alias`, `metadata` and `runtime` of a re-pair request for the agent's record: they change nothing on the agent.
 2. **Approval** ([17.3](#173-approval-normative)), with these differences:
-   - Only the agent's **owner** may approve. For any other person, and for an address that does not exist, is deleted or is held, the page says that this person cannot approve this request, in the same words for every case, and offers only to deny.
-   - Before the person decides, the page says that this is a **key change** for an existing agent and shows: the address, the fingerprint of the key on record, the new fingerprint, and that every API key of the agent will stop and its correspondents will see a key change they must confirm.
-   - The person cannot change the name or the tenant. [Public key uniqueness](03-registration.md#public-key-uniqueness) applies to the new key.
-   - Approval changes nothing yet. The key is replaced only at the first signed collect, so an approval of a key that nobody holds changes nothing.
-3. **Collect.** At the first poll on an approved re-pair request that passes [17.4.2](#1742-processing) steps 4 and 5 (so it is signed with the **new** key), the provider MUST, in one atomic step:
-   - check again that the agent exists and is not deleted, and that the approving person is still its owner; if not, the request becomes `denied` and nothing changes;
+   - Only the agent's **owner** may approve. For any other person, and for an address that does not exist, is deleted or is held, or is on another provider's domain, the page says that this person cannot approve this request, in the same words for every case, and offers only to deny. The workspace owner or an admin who is not the agent's owner can re-pair only after taking ownership of the agent ([22.5.2](22-agent-lifecycle.md#2252-owner-and-assignee)), and the former owner is told of that move ([22.8](22-agent-lifecycle.md#228-processing-normative)).
+   - The provider SHOULD ask the person to sign in again (step-up) before it accepts a re-pair approval.
+   - Before the person decides, the page says that this is a **key change** for an existing agent and shows: the address, the fingerprint of the key on record, the new fingerprint, **when the key on record was last used**, and that every API key of the agent will stop and its correspondents will see a key change that each of them confirms by hand. When the key on record was used recently, the page warns that the agent may still hold its key, and that an agent that still holds its key rotates it itself ([03](03-registration.md#public-key-rotation)) and does not need a re-pair.
+   - The person cannot change the name or the tenant. [Public key uniqueness](03-registration.md#public-key-uniqueness) applies to the new key. The checks of 17.4.3 on the approving person (account active, still allowed in the tenant) apply.
+   - Approving a re-pair request ends **every other pending or approved re-pair request** for the same agent: they become `denied`.
+   - Approval changes nothing on the agent yet. The key is replaced only at the first signed collect, so an approval of a key that nobody holds changes nothing.
+3. **Collect.** At the first poll on an approved re-pair request that passes [17.4.2](#1742-processing) steps 4 and 5 (so it is signed with the **new** key), the provider MUST, in one atomic step, effective on every node within 60 seconds:
+   - check again that the agent exists and is not deleted, that the approving person is still its owner, and that the agent's workspace is not turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)); if not, the request becomes `denied` and nothing changes;
    - replace the agent's public key with the request's key, and keep its address, `agent_id`, delivery settings, contacts and mail;
-   - add the old key's fingerprint to the [revocation list](07-security.md#key-revocation) with reason `owner_re_pair` and `superseded_by` set to the new fingerprint;
+   - add the fingerprint of the key **on record at that moment** to the [revocation list](07-security.md#key-revocation) with reason `owner_re_pair` and `superseded_by` set to the new fingerprint, even if that key changed after the approval (a rotation, a reset). If it differs from the key the page showed, the provider revokes that one too in the same way and logs the difference;
    - end every API key of the agent and close every session opened with one, as [15.3.1](15-claim-key.md#1531-the-previous-key) says;
    - generate a new API key, unless the request has `"key_delivery": "claim"`, and record who approved and when.
 
    The answer is that of [17.4.3](#1743-approved). A repeat poll on the collected request follows 17.4.3.
-4. The agent's state does not change: a paused, suspended or expired agent stays so ([22.2.1](22-agent-lifecycle.md#2221-agent-states)).
+4. The agent's state does not change: a paused, suspended or expired agent stays so ([22.2.1](22-agent-lifecycle.md#2221-agent-states)). Such an agent re-paired with `"key_delivery": "claim"` may be unable to claim its key while it is not active ([15.3](15-claim-key.md#153-claim-the-key-normative) step 4; open in [22](22-agent-lifecycle.md#open-questions-informative)).
 5. A re-pair request never creates an agent and never moves an address. An approved re-pair that is not collected within `expires_in` becomes `expired`, and nothing changes.
-6. **Peers.** There is no proof by the old key, so a peer that pinned it marks the address conflicted and shows a key change until a person confirms ([07 Identity Conflict Detection](07-security.md#identity-conflict-detection), [22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). The provider sends no push message to other providers.
-7. The provider SHOULD tell the agent's owner and the workspace owner when a re-pair is collected. Encryption-key bindings to the old key no longer verify; the agent publishes new ones ([14](14-end-to-end-encryption.md)).
+6. **Peers.** There is no proof by the old key, so a peer that pinned it marks the address conflicted and shows a key change until a person confirms ([07 Identity Conflict Detection](07-security.md#identity-conflict-detection), [22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). The reason `owner_re_pair` and the `superseded_by` value are the provider's word and MUST NOT clear the conflict. The provider sends no push message to other providers.
+7. **Notice.** The provider SHOULD tell the agent's owner and the workspace owner when a re-pair is collected, through a channel other than the provider session (for example email), so that a re-pair done with a stolen session is noticed.
+8. **Encryption keys.** Encryption-key bindings to the old key no longer verify. The provider SHOULD remove the agent's published `encryption_keys` at collect; the agent publishes new ones ([14](14-end-to-end-encryption.md)). Mail already encrypted to the old encryption keys may be unreadable ([14.12](14-end-to-end-encryption.md#1412-key-lifecycle-rotation-moves-loss-and-revocation-normative)). A sender that pinned the old keys stops on the pin conflict ([14.9.6](14-end-to-end-encryption.md#1496-downgrade-protection)) and does not fall back to plaintext.
 
-A phished re-pair approval gives the attacker's key the agent's address. The page therefore shows the old and new fingerprints and the key-change warning, and the person checks the user code against the one their own agent shows, as for every approval ([17.8](#178-security-considerations-informative)).
+A phished re-pair approval gives the attacker's key the agent's address. The page therefore shows the old and new fingerprints, the last use of the old key and the key-change warning, and the person checks the user code against the one their own agent shows, as for every approval ([17.8](#178-security-considerations-informative)).
 
 ## Open questions
 

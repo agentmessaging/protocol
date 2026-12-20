@@ -163,7 +163,7 @@ Frames use the envelope of Section 08: `{"type": ..., "data": {...}}` for events
 - On a notify stream, a provider MUST close with `4001` only when it has established that the key is bad. When it cannot check the key (for example its key store fails), it closes with `1011`. A client stops only on `4001`.
 - **Auth timeout.** A socket that has sent no valid first frame within 10 seconds is not yet an agent socket or a notify stream, so the provider cannot tell which it would have been. A provider that advertises `tenant-notify:v1` MUST NOT close such a socket with `4001`, because a slow notify client would then stop for good. It SHOULD close with `1008`.
 - Close codes for authenticated agent sockets, and for refused agent `auth` frames, are unchanged by this section.
-- `4003` is taken: Section 07 uses it for suspended agents (`agent_suspended`). It is not used on notify streams.
+- `4003` is taken: Sections 07 and 22 use it for agents that are suspended (`agent_suspended`), paused (`agent_disabled`), expired (`agent_expired`) or in a turned-off workspace (`tenant_off`) ([22.2.1](22-agent-lifecycle.md#2221-agent-states)). It is not used on notify streams.
 - A provider's WebSocket frame size limit, if it has one, is provider-defined. Notify clients send only small frames.
 
 ## 16.4 Events (Normative)

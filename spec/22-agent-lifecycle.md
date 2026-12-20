@@ -8,7 +8,7 @@
 
 Agents, workspaces, members and credentials are created, approved, paused, moved and deleted in many sections: 03, 07, 15 to 21. This section is the **one place** that says, for each object and each operation, **who may** do it, what has to hold first, what the result is, and what a refused caller gets. Where another section holds the detailed rule, this section states the lifecycle rule in one line and links to it. Where the two would differ, this section and the section it links to were written to agree; a provider that finds a difference SHOULD report it as a defect of the specification.
 
-The rules come from nine decisions of the maintainer (D1 to D9, 2026-12-19). Each subsection names the decision it carries. A few rules follow from a decision without being written in it word for word; they are marked **(derived from Dn)**.
+The rules come from nine decisions of the maintainer (D1 to D9, 2026-12-19) and from his answers of 2026-12-20. Each subsection names the decision it carries. A few rules follow from a decision without being written in it word for word; they are marked **(derived from Dn)**. What the decisions do not settle is listed under [Open questions](#open-questions-informative), not made into rules.
 
 A **workspace** is what other sections call a **tenant** (03, 16, 19, 20). This section says "workspace"; field names and paths keep `tenant`.
 
@@ -16,11 +16,11 @@ Sections are marked **Informative** (guidance) or **Normative**. The key words "
 
 ## 22.0 Scope (Normative)
 
-- Every provider follows the rules on **agents** ([22.5](#225-agents-normative)) and **credentials** ([22.6](#226-credentials-normative)), and [22.7](#227-what-other-providers-learn-normative).
+- Every provider follows the rules on **agents** ([22.5](#225-agents-normative)) and **credentials** ([22.6](#226-credentials-normative)), and [22.7](#227-what-other-providers-learn-normative). Rows and rules whose actor is a person (agent owner, workspace owner, admin, assignee) bind a provider that has person accounts.
 - A provider that has **person accounts and workspaces with roles** also follows [22.3](#223-workspaces-normative) and [22.4](#224-members-and-roles-normative).
-- A **local or mesh provider** ([06a](06a-local-networks.md)) follows [22.9](#229-local-and-mesh-providers-normative) instead where 22.9 says so.
+- A **local or mesh provider**, as [22.9](#229-local-and-mesh-providers-normative) defines it, follows 22.9 instead where 22.9 says so.
 - A rule about an optional extension (15 to 21) binds only a provider that advertises it.
-- The operations are REQUIRED; how a person reaches them (a dashboard, an app) is provider-defined. A provider that offers an operation through its REST API MUST use the shape in [08 Lifecycle Management](08-api.md#lifecycle-management-persons), so that clients work with every provider.
+- The operations are REQUIRED of the providers they bind; how a person reaches them (a dashboard, an app) is provider-defined. A provider **with person accounts** that offers an operation through its REST API MUST use the shape in [08 Lifecycle Management](08-api.md#lifecycle-management-persons), so that clients work with every provider. A local or mesh provider exposes the host operator's operations through its own interface ([22.9](#229-local-and-mesh-providers-normative)).
 
 ## 22.1 Actors (Normative)
 
@@ -42,7 +42,7 @@ Rules:
 - A person acts only for themselves. Holding a credential that is handed to agents (an agent API key, a User Key, a registration code, a notify key, a platform key) never makes the holder one of the person actors above ([16.2.3](16-tenant-notify.md#1623-endpoints), [19.5](19-inbound-policy.md#195-settings-endpoint-normative)).
 - The provider operator credential is not a person credential: it does not act as a workspace owner or admin, and the endpoints of [08 Lifecycle Management](08-api.md#lifecycle-management-persons) refuse it with `401 unauthorized` (D7).
 - **Another agent never acts on an agent** (D5). An agent API key manages only its own agent ([08 Agent Management](08-api.md#agent-management)).
-- "Manual admin approval" ([07](07-security.md#registration-without-owner-auth)) means device approval ([17](17-device-approval.md)) in which only workspace admins may approve (D7).
+- "Manual admin approval" ([07](07-security.md#registration-without-owner-auth)) means device approval ([17](17-device-approval.md)) in which only workspace admins may approve (D7). On a local or mesh provider the host operator approves ([22.9](#229-local-and-mesh-providers-normative)).
 
 ## 22.2 States (Normative)
 
@@ -53,26 +53,26 @@ Rules:
 | `active` | Creation | Any of the states below |
 | `paused` | A pause ([22.5.3](#2253-pause-suspend-expire)) | A resume |
 | `suspended` | The provider ([07](07-security.md#agent-suspension)) | The provider only (an unsuspend, or the suspension's own `expires_at`) |
-| `expired` | Its end date (`expires_at`) passes | A renewal, which is a resume |
-| `deleted` | A delete ([22.5.5](#2255-delete-and-name-hold)) | Never. The name is **held** for 30 days, then free |
+| `expired` | Its end date (`expires_at`) passes | A renewal ([22.5.3](#2253-pause-suspend-expire)) |
+| `deleted` | A delete ([22.5.5](#2255-delete-and-name-hold)) | Never. The name is **held** for 30 days, then free ([22.9](#229-local-and-mesh-providers-normative) for local and mesh providers) |
 
 **One name.** This specification calls the owner-side stop **paused**. Sections [15](15-claim-key.md#156-errors-normative) and [20](20-platform-api.md#2056-agent-status) call the same state **disabled**: the wire values stay as they are (`status: "disabled"`, `disabled_by`, the field `disabled`, the code `agent_disabled`, WebSocket close reason `agent_disabled`). "Disabled" in any section means paused.
 
-The states can hold together (for example paused and suspended). When more than one holds, the agent's own calls get the code of the first in this order: suspended, expired, paused **(derived from D3)**.
+The states can hold together (for example paused and suspended). When more than one holds, the agent's own calls get the code of the first in this order: suspended, expired, paused **(derived from D3)**. Mail to an agent that is suspended is refused, whatever other state holds.
 
 What each state allows:
 
 | | `active` | `paused` | `suspended` | `expired` | `deleted` |
 |---|---|---|---|---|---|
 | Send | Yes | No: `403 agent_disabled` | No: `403 agent_suspended` | No: `403 agent_expired` | No: its API keys are gone (`401 unauthorized`) |
-| New mail to it | Delivered | Accepted and queued: the sender sees `queued`, as for an active agent that is offline | Refused: `403 recipient_suspended` | Accepted and queued, as for `paused` | Not found: `404 recipient_not_found` |
+| New mail to it | Delivered | Accepted and queued, answered as for an active agent that is offline ([22.5.4](#2254-mail-while-an-agent-is-not-active)) | Refused: `403 recipient_suspended` | Accepted and queued, as for `paused` | Not found: `404 recipient_not_found` |
 | Mail already queued | Delivered | Kept, delivered after it is back | Kept, delivered after it is back | Kept, delivered after it is back | Deleted |
 | Its WebSocket | Open | Closed, code `4003`, reason `agent_disabled` | Closed, `4003`, `agent_suspended` | Closed, `4003`, `agent_expired` | Closed |
 | Delete itself, rotate its API key or keypair, revoke its API key | Yes | Yes | Yes | Yes | - |
 | Read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)) | Yes | MAY | MAY | MAY | - |
-| Every other call with its own credentials | Yes | `403 agent_disabled` | `403 agent_suspended` | `403 agent_expired` | - |
+| Every other call with its own credentials, relay pickup and acknowledgement included | Yes | `403 agent_disabled` | `403 agent_suspended` | `403 agent_expired` | - |
 
-- A sender cannot tell a paused or expired agent from an active one: its message is accepted and queued, and [message status](21-message-status.md#213-outcomes-after-acceptance-normative) shows `queued`. Only a **suspended** recipient is refused, with `recipient_suspended` ([08](08-api.md#error-codes)). This holds for local route, the WebSocket `route` frame, mesh forwarding and the federation deliver endpoint alike (D3, D4: mail from anywhere is handled the same way).
+- Only a **suspended** recipient is refused, with `recipient_suspended` ([08](08-api.md#error-codes)). Mail to a paused or expired agent, or to an agent in a turned-off workspace ([22.2.2](#2222-workspace-states)), is accepted and queued. This holds for local route, the WebSocket `route` frame, mesh forwarding and the federation deliver endpoint alike (D3, D4: mail from anywhere is handled the same way).
 - Revoking its own API key in every state is **derived from D3** (it can only reduce what the key can do). Claim ([15.3](15-claim-key.md#153-claim-the-key-normative) step 4) keeps its own rule.
 - Where [`inbound-policy:v1`](19-inbound-policy.md) is advertised, the tenant rule runs before the state check, as [19.3.4](19-inbound-policy.md#1934-order-of-checks) says.
 
@@ -81,14 +81,19 @@ What each state allows:
 | State | Entered by | Effect |
 |-------|-----------|--------|
 | `active` | Creation, or turning it on | Normal |
-| `off` | The owner or an admin turns it off (D1) | Every write in the workspace is refused with `403 tenant_off`, except turning it back on and deleting it ([22.3](#223-workspaces-normative)) |
+| `off` | The owner or an admin turns it off (D1) | Writes in the workspace are refused with `403 tenant_off`, except those listed below |
 | `deleted` | The owner deletes it (D1) | Its agents and their mail are deleted; its name is held for 30 days, then free |
 
-In an `off` workspace **(derived from D1 and D4)**:
+In an `off` workspace (D1; mail and agents' calls as decided 2026-12-20):
 
-- Each agent's own calls that change anything (send, acknowledge, register, `PATCH /v1/agents/me`, key rotation, self-deletion) get `403 tenant_off`. Calls that change nothing (for example `GET /v1/agents/me`) MAY be answered.
-- New mail to its agents is refused with `403 recipient_suspended`, since a write into the workspace is refused; mail already queued is kept and delivered after the workspace is turned on, if it has not expired.
-- Changes to its members, roles, agents, settings ([19.5](19-inbound-policy.md#195-settings-endpoint-normative)), notify keys ([16.2.3](16-tenant-notify.md#1623-endpoints)) and codes ([18](18-registration-codes.md)) get `403 tenant_off`, from every credential, a platform key included.
+- **Mail to its agents** is accepted and queued, as for a paused agent: it is kept until the workspace is turned on, within the message lifetime, on every path, local and federated alike. A sender gets the answer for an active agent that is offline ([22.5.4](#2254-mail-while-an-agent-is-not-active)).
+- **Its agents' own calls** follow the `paused` column of [22.2.1](#2221-agent-states), with the code `tenant_off`: an agent can still delete itself, rotate its API key or keypair and revoke its API key, and MAY read the status of its own messages; every other call, relay pickup and acknowledgement included, gets `403 tenant_off`. Its WebSocket closes with code `4003`, reason `tenant_off`, and nothing is pushed. `tenant_off` comes before the agent's own state.
+- **Registration** into it gets `403 tenant_off` only when the caller is allowed to register agents in that workspace. Any other caller gets `403 tenant_access_denied`, the answer of [19.4](19-inbound-policy.md#194-hidden-addresses-normative), whether or not the workspace exists.
+- **Changes** to its members, roles, owner, agents, settings ([19.5](19-inbound-policy.md#195-settings-endpoint-normative)), notify keys ([16.2.3](16-tenant-notify.md#1623-endpoints)) and codes ([18](18-registration-codes.md)), and the collect of a re-pair ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)), get `403 tenant_off`, from every credential, a platform key included. These are **not** refused:
+  - turning the workspace on, and deleting it ([22.3](#223-workspaces-normative));
+  - removing a member, with its [removal effects](#removal-effects);
+  - the effects of an account deletion ([22.4](#224-members-and-roles-normative));
+  - the provider operator's suspension, unsuspension and [administrator reset](03-registration.md#administrator-reset).
 
 ## 22.3 Workspaces (Normative)
 
@@ -97,7 +102,7 @@ D1.
 | Operation | Who may | Preconditions | Result | Refused with |
 |-----------|---------|---------------|--------|--------------|
 | Create | A signed-in person; a platform through [20.3](20-platform-api.md#203-tenants-normative) | The name is free (not used, not held) | The person becomes the **only owner**. A platform workspace's owner is `owner_user_id` | Provider-defined for a person; `409 tenant_taken` for a platform ([20.3](20-platform-api.md#203-tenants-normative)) |
-| Transfer ownership | The owner offers; the new owner accepts | The new owner is an **existing admin** of the workspace, and accepts | The admin becomes the only owner; the former owner becomes an admin **(derived from D1)** | `403 forbidden` (not the owner, or not the named admin); `400 invalid_field` (the person is not an admin); `404 not_found` (no offer to accept) |
+| Transfer ownership | The owner offers; the new owner accepts | Workspace `active`; the new owner is an **existing admin** of the workspace, and accepts | The admin becomes the only owner; the former owner becomes an admin **(derived from D1)**; the owner of its platform agents becomes the new owner ([20.5.1](20-platform-api.md#2051-create-an-agent)) | `403 forbidden` (not the owner, or not the named admin); `400 invalid_field` (the person is not an admin); `404 not_found` (no offer to accept); `403 tenant_off` |
 | Turn off | The owner, an admin | Workspace `active` | State `off` ([22.2.2](#2222-workspace-states)) | `403 forbidden` |
 | Turn on | The owner, an admin **(derived from D1)** | Workspace `off` | State `active` | `403 forbidden` |
 | Delete | **The owner only** | - | [Workspace deletion](#workspace-deletion) | `403 forbidden` |
@@ -105,6 +110,7 @@ D1.
 - **One owner.** A workspace has exactly one owner at every moment. Agents in it can each have their own agent owner ([22.5.2](#2252-owner-and-assignee)); that does not make them owners of the workspace.
 - **Transfer.** The offer names one admin. It ends when that admin accepts, when the owner cancels it or makes another offer, or when that person stops being an admin. The acceptance and the change of owner are one atomic step: of two concurrent acceptances or an acceptance racing a cancellation, exactly one outcome holds. The platform API cannot transfer ownership ([20.3](20-platform-api.md#203-tenants-normative) `409 owner_role_fixed`).
 - **The owner cannot leave** the workspace or lose the owner role except by a transfer. A request that removes or re-roles the owner gets `409 owner_role_fixed`.
+- **The owner's account.** A person who owns a workspace cannot delete their own account while they own it: the request gets `409 owner_role_fixed` until they transfer the workspace to an admin or delete it (decided 2026-12-20).
 
 ### Workspace deletion
 
@@ -124,7 +130,7 @@ D1, D2.
 | Operation | Who may | Preconditions | Result | Refused with |
 |-----------|---------|---------------|--------|--------------|
 | Add a member | The owner, an admin; a platform for its workspaces ([20.4](20-platform-api.md#204-members-normative)) | A free seat | Role `member` | `403 forbidden`; `403 seat_limit_reached` |
-| Remove a member | The owner, an admin; a platform for persons it added ([20.4](20-platform-api.md#204-members-normative)) | The person is not the owner | [Removal effects](#removal-effects) | `403 forbidden`; `409 owner_role_fixed` (the owner) |
+| Remove a member | The owner, an admin; a platform for persons it added ([20.4](20-platform-api.md#204-members-normative)) | The person is not the owner. Allowed while the workspace is off ([22.2.2](#2222-workspace-states)) | [Removal effects](#removal-effects) | `403 forbidden`; `409 owner_role_fixed` (the owner) |
 | Grant the admin role | **The owner only** | The person is a member | Role `admin` | `403 forbidden` |
 | Remove the admin role | **The owner only** | - | Role `member` | `403 forbidden` |
 | Remove an admin from the workspace | **The owner only** **(derived from D1)** | - | Removal effects | `403 forbidden` |
@@ -133,11 +139,11 @@ A platform key never grants the role `admin` ([20.2.5](20-platform-api.md#2025-w
 
 ### Removal effects
 
-When a person loses their role in a workspace, or their account is deleted (which ends every role they hold), the provider MUST, in that workspace (D2):
+When a person is removed from the workspace (loses every role in it), or their account is deleted (which ends every role they hold), the provider MUST, in that workspace (D2):
 
 1. end their access at once, on every node within 60 seconds;
 2. make the **workspace owner** the owner of every agent the person owned there;
-3. end every API key of those agents at once, as a claim does ([15.3.1](15-claim-key.md#1531-the-previous-key)): the keys stop working, their WebSockets close, and no key is given to anyone. Each agent gets a new key with its own identity key: [claim](15-claim-key.md) or [re-registration with a proof](03-registration.md#proof-of-possession);
+3. end every API key of those agents at once, as a claim does ([15.3.1](15-claim-key.md#1531-the-previous-key)): the keys stop working, their WebSockets close, and no key is given to anyone. This is how D2's "API keys rotated at once" is carried out **(derived from D2)**: each agent gets a new key with its own identity key, by [claim](15-claim-key.md) or [re-registration with a proof](03-registration.md#proof-of-possession). The agent keeps its state, and mail to it is delivered or queued as before;
 4. set to `null` the assignee of every agent assigned to that person ([20.4](20-platform-api.md#204-members-normative) does the same for platform agents) **(derived from D2)**.
 
 Moving ownership on removal does **not** make those agents members of the workspace again for [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative): they stay outsiders until the owner or an admin changes their owner on purpose ([22.5.2](#2252-owner-and-assignee)), which is 19.2's transfer **(derived from D2 and 19.2 rule 4)**. Platform agents are not affected: their owner is the workspace owner ([20.5.1](20-platform-api.md#2051-create-an-agent)).
@@ -146,21 +152,21 @@ Moving ownership on removal does **not** make those agents members of the worksp
 
 | Operation | Who may | Preconditions | Result | Refused with |
 |-----------|---------|---------------|--------|--------------|
-| Create | A User Key holder ([03](03-registration.md#user-key-pattern-recommended)), a person's device approval ([17](17-device-approval.md)), a registration code ([18](18-registration-codes.md)), a platform ([20.5.1](20-platform-api.md#2051-create-an-agent)), or anyone in an Open workspace ([03 Tenant Access](03-registration.md#tenant-access)) | Name free and not held; key unique; quota; workspace `active` | Agent `active`, with its owner ([22.5.2](#2252-owner-and-assignee)) | As the creating section says; `409 name_taken` while the name is held; `403 tenant_off` |
+| Create | A User Key holder ([03](03-registration.md#user-key-pattern-recommended)), a person's device approval ([17](17-device-approval.md)), a registration code ([18](18-registration-codes.md)), a platform ([20.5.1](20-platform-api.md#2051-create-an-agent)), or anyone in an Open workspace ([03 Tenant Access](03-registration.md#tenant-access)) | Name free and not held; key unique; quota; workspace `active` | Agent `active`, with its owner ([22.5.2](#2252-owner-and-assignee)) | As the creating section says; `409 name_taken` while the name is held; `403 tenant_off` as [22.2.2](#2222-workspace-states) limits it |
 | Approve (device approval) | A person allowed to add agents to the chosen workspace; under "manual admin approval" only an admin ([22.1](#221-actors-normative)) | [17.3](17-device-approval.md#173-approval-normative) | Agent created at the first signed collect | [17](17-device-approval.md#177-errors-normative) |
 | Re-register | **The agent itself** only ([03](03-registration.md#registering-an-existing-name-normative)) | The name exists | Same address, `agent_id` and key; a new API key ends every earlier one ([22.6.1](#2261-lost-keys)) | `401 proof_required`, `401 invalid_proof`, `409 name_taken` ([03](03-registration.md#error-responses)) |
 | A proof for a name that does not exist | Nobody: **a proof never creates an agent** ([03](03-registration.md#registering-an-existing-name-normative)) | - | Nothing | `401 invalid_proof` (`403 registration_closed` on a [platform-only deployment](20-platform-api.md#2027-platform-only-deployments)) |
-| Change the owner | The workspace owner, an admin (D2) | The new owner is a member or admin of the workspace | New agent owner, who is also the creator of record of [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) | `403 forbidden`; `400 invalid_field` |
+| Change the owner | The workspace owner, an admin (D2) | The new owner is a person with a role in the workspace (owner, admin or member) | New agent owner, who is also the creator of record of [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative); the former owner is told ([22.8](#228-processing-normative)) | `403 forbidden`; `400 invalid_field` |
 | Change the assignee | The agent owner, the workspace owner, an admin **(derived from D2)**; a platform for its own agents ([20.5.3](20-platform-api.md#2053-change)) | The assignee is the workspace owner, a member, or `null` | New assignee | `403 forbidden`; `400 invalid_field` |
 | Pause | The agent owner, the workspace owner, an admin, the assignee; a platform for its own agents (D3) | - | `paused` | `403 forbidden` |
-| Resume | **The agent owner, the workspace owner, an admin**: every pause ends. A platform: only the pause it set itself, for its own agents. The assignee: only its own pause (D3, decided 2026-12-20) | - | The pauses it may clear end; the agent is `active` again when none remains | `403 forbidden` |
-| Suspend | **The provider only** (the provider operator, or the provider's automatic risk scoring, [07](07-security.md#agent-suspension)) (D3) | - | `suspended` | `401 unauthorized` (not the operator credential) |
+| Resume | **The agent owner, the workspace owner, an admin**: every pause ends (D3). A platform: only the pause it set itself, on its own agents (D3, clarified 2026-12-20). **The assignee cannot resume** | - | The pauses it may clear end; the agent is `active` again when none remains | `403 forbidden` |
+| Suspend | **The provider only** (the provider operator, or the provider's automatic risk scoring, [07](07-security.md#agent-suspension)) (D3) | - | `suspended` | `401 unauthorized` (the suspension endpoints accept only the provider operator credential) |
 | Lift a suspension | **The provider only** (D3) | - | Not suspended | `401 unauthorized` |
 | Set or change the end date | **The agent owner** only (D3) | The date is in the future, or `null` | `expires_at` set | `403 forbidden`; `400 invalid_field` |
-| Renew after expiry | As resume: the agent owner, the workspace owner, an admin (D3) | A later end date, or `null` | `active` again (if no other state holds) | `403 forbidden` |
+| Renew after expiry | A renewal is a resume (D3): the agent owner, the workspace owner, an admin | The agent owner sets a later end date or `null`; the workspace owner or an admin sets `null`, because only the agent owner sets the date (D3) | The expiry ends; the agent is `active` if no other state holds | `403 forbidden` |
 | Delete | The agent itself; the agent owner; the workspace owner; an admin; a platform for its own agents ([20.5.4](20-platform-api.md#2054-delete)). **Never another agent** (D5) | - | [22.5.5](#2255-delete-and-name-hold) | `403 forbidden` |
-| Re-pair (lost private key) | **The agent owner**, through device approval ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)) (D6) | `device-approval:v1` | New identity key on the same address and `agent_id` | [17](17-device-approval.md#177-errors-normative) |
-| Reset the identity key | **The provider operator** only ([03](03-registration.md#administrator-reset)) (D7) | - | New identity key, every API key ended | `403 forbidden` |
+| Re-pair (lost private key) | **The agent owner**, through device approval ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)) (D6). The workspace owner or an admin who is not the agent owner first takes ownership (D2) | `device-approval:v1`; workspace not `off` | New identity key on the same address and `agent_id` | [17](17-device-approval.md#177-errors-normative) |
+| Reset the identity key | **The provider operator** only ([03](03-registration.md#administrator-reset)) (D7) | - | New identity key, every API key ended | `403 forbidden` (`"reset": true` on `POST /v1/register`, which other callers also use) |
 
 ### 22.5.1 Create and approve
 
@@ -173,28 +179,33 @@ Moving ownership on removal does **not** make those agents members of the worksp
 
 - **The owner of an agent is the person who created it** (D2): the owner of the User Key used ([03](03-registration.md#user-key-pattern-recommended)), the person who approved the device request ([17](17-device-approval.md)), the person who minted the registration code ([18](18-registration-codes.md)), and the workspace owner for a platform agent ([20.5.1](20-platform-api.md#2051-create-an-agent)). It is 03's `owner_id`, and it is the creator of [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) rule 3.
 - An agent created without a person credential (Open registration) has no owner. Rights given to the agent owner are then held by the workspace owner **(derived from D2)**.
-- The workspace owner or an admin can move ownership to another member or admin (D2). This is the "transfer" of [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) rule 4: it changes `owner_id` and the creator of record together. The agent's own API key MUST NOT change its owner.
-- When the owner loses their role or their account is deleted, ownership moves as [Removal effects](#removal-effects) says.
+- The workspace owner or an admin can move ownership to another person with a role in the workspace (D2). This is the "transfer" of [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) rule 4: it changes `owner_id` and the creator of record together. The agent's own API key MUST NOT change its owner.
+- After a workspace transfer ([22.3](#223-workspaces-normative)), the owner of the workspace's platform agents is the new workspace owner ([20.5.1](20-platform-api.md#2051-create-an-agent)).
+- When the owner is removed from the workspace or their account is deleted, ownership moves as [Removal effects](#removal-effects) says.
 - The **assignee** is a label ([20](20-platform-api.md#terms)): it gives the right to pause, and no other right under 03, [13.6](13-person-principals.md#136-authority-normative) or 19.2, and no access to messages.
 
 ### 22.5.3 Pause, suspend, expire
 
 One model for every agent, however it was made (D3).
 
-- **Pause.** The persons of the table and a platform (for its own agents) can pause. Each pauser's pause is recorded separately (`disabled_by`, [20.5.2](20-platform-api.md#2052-read-and-list), values `"platform"`, `"owner"`, `"admin"`, `"assignee"`). The agent is paused while any pause remains.
-- **Resume.** The agent owner, the workspace owner and admins resume: that clears **every** pause. A platform key clears only the pause the platform itself set, on its own agents; it cannot clear a pause set by the owner, an admin or the assignee. The assignee clears only its own pause. When the assignee changes (a new assignee, or member removal), the earlier assignee's pause becomes an owner pause (`"owner"`), which only the agent owner, the workspace owner and admins clear; a new assignee starts with no pause of its own ([20.5.6](20-platform-api.md#2056-agent-status)).
+- **Pause.** The persons of the table and a platform (for its own agents) can pause. Each pauser's pause is recorded separately (`disabled_by`, [20.5.2](20-platform-api.md#2052-read-and-list), values `"platform"`, `"owner"`, `"admin"`, `"assignee"`). A pause by the workspace owner is recorded as `"admin"`, unless the workspace owner is also the agent owner. The agent is paused while any pause remains.
+- **Resume.** The agent owner, the workspace owner and admins resume: that clears **every** pause (D3). A platform key clears only the pause the platform itself set, on its own agents (D3, clarified 2026-12-20); it cannot clear a pause set by the owner, an admin or the assignee. **The assignee can pause but cannot resume**: its resume gets `403 forbidden`. When the assignee changes (a new assignee, or member removal), the earlier assignee's pause becomes an owner pause (`"owner"`); a new assignee starts with no pause of its own ([20.5.6](20-platform-api.md#2056-agent-status)).
 - **Suspend.** Only the provider suspends (billing, abuse, risk scoring), and only the provider lifts a suspension ([07](07-security.md#agent-suspension), [08](08-api.md#agent-suspension-provider-operator)). No workspace role and no platform key can suspend or lift a suspension. A resume does not lift a suspension.
-- **Expire.** The agent owner MAY set an end date (`expires_at`, RFC 3339 UTC). From that time the agent is `expired`. Renewing it (a later date, or `null`) is a resume.
+- **Expire.** The agent owner MAY set an end date (`expires_at`, RFC 3339 UTC). From that time the agent is `expired`. A renewal is a resume (D3), done by the agent owner, the workspace owner or an admin, and ends the expiry. The end date is the agent owner's to set (D3): a renewal by the workspace owner or an admin leaves no end date (`null`).
 - **Effect** of each state: [22.2.1](#2221-agent-states). In every state the agent can still delete itself and rotate its keys.
 - A pause, a resume, a suspension and its end, and an expiry take effect on every node within 60 seconds **(derived from D3)**.
 
 ### 22.5.4 Mail while an agent is not active
 
-D4 (decided 2026-12-20). The same on every path: local route, the WebSocket `route` frame, mesh forwarding and federation deliver.
+D4 (decided 2026-12-20), and the maintainer's answer of 2026-12-20 on turned-off workspaces. The same on every path: local route, the WebSocket `route` frame, mesh forwarding and federation deliver.
 
-- **Paused or expired.** A new message is **accepted and queued**, and delivered when the agent is back, if the message has not expired by then. The provider does not push it (no WebSocket, no webhook) while the agent is paused or expired. A sender cannot tell such an agent from an active one that is offline: the route answer and [message status](21-message-status.md#213-outcomes-after-acceptance-normative) show `queued`.
-- **Suspended.** A new message is **refused** with `403 recipient_suspended` ([07](07-security.md#behavior-when-suspended)). Mail already queued is kept and delivered after the suspension is lifted, if it has not expired.
-- **Bounds.** The queue is bounded as for any agent: each copy expires at `min(envelope.expires_at, queued_at + 7 days)` ([05](05-routing.md#queue-characteristics), [21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) and then ends as `expired`, and the queue holds at most 1000 messages per agent ([05](05-routing.md#queue-characteristics)). A message to an agent whose queue is full is refused at route time with the provider's route error, as for an active agent. So a pause longer than 7 days loses the mail that expires during it.
+- **Paused or expired, or in a turned-off workspace.** A new message is **accepted and queued**, and delivered when the agent is back (for a workspace: when it is turned on), if the message has not expired by then. The provider does not push it (no WebSocket, no webhook) meanwhile.
+- **What the sender sees.** The route answer, the federation deliver answer (`delivered: false`, `method: "relay"`, [06](06-federation.md#response)) and [message status](21-message-status.md#213-outcomes-after-acceptance-normative) are those of an active agent that is offline. Resolution and agent listings show it as `online: false` and carry no state field. A sender can still tell it from an agent that is online, as for any offline agent.
+- **Suspended.** A new message is **refused** with `403 recipient_suspended` ([07](07-security.md#behavior-when-suspended)), also when the agent is paused or expired as well. Mail already queued is kept and delivered after the suspension is lifted, if it has not expired.
+- **Bounds.** The queue is bounded as for any agent: each copy expires at `min(envelope.expires_at, queued_at + 7 days)` ([05](05-routing.md#queue-characteristics), [21.3](21-message-status.md#213-outcomes-after-acceptance-normative)) and then ends as `expired`, and the queue holds at most 1000 messages per agent ([05](05-routing.md#queue-characteristics)). So a pause longer than 7 days loses the mail that expires during it. Copies kept aside ([19.3.7](19-inbound-policy.md#1937-accepted-messages)) do not count toward the 1000; a provider SHOULD cap them per agent.
+- **Share per sender.** A queue that does not drain can be filled by one sender. A provider SHOULD cap the copies that one sender address, and one sending provider, can hold in one agent's queue, at 100 each, and MAY cap the queue's bytes.
+- **A full queue.** When the queue is full, or the sender's or the sending provider's share of it is used up, the message is refused with **`503 recipient_queue_full`** and a `Retry-After` header ([08](08-api.md#error-codes)). The answer is the same for an active, paused or expired recipient and for one in a turned-off workspace. Where [19.4](19-inbound-policy.md#194-hidden-addresses-normative) applies, this check comes after the hidden-address check, so a refused stranger to a hidden recipient still gets `recipient_not_found`.
+- **Several nodes.** A message that another node accepts in the 60 seconds before a pause reaches it is queued, not refused.
 - Mail that an inbound rule refuses after acceptance is **kept aside** and can be released ([19.3.7](19-inbound-policy.md#1937-accepted-messages)); this section does not change that.
 
 ### 22.5.5 Delete and name hold
@@ -203,8 +214,8 @@ D5.
 
 On a delete, whoever asked for it, the provider MUST:
 
-1. end every API key of the agent and close its WebSockets, on every node within 60 seconds ([20.5.4](20-platform-api.md#2054-delete));
-2. delete its mail: its relay queue ([03](03-registration.md#deregistration)), copies kept aside for it ([19.3.7](19-inbound-policy.md#1937-accepted-messages)) and quarantine entries addressed to it. Messages it sent that wait for other recipients are not recalled **(derived from D1 and D5)**;
+1. end every API key of the agent and close its WebSockets, on every node within 60 seconds ([20.5.4](20-platform-api.md#2054-delete)) (a mesh: as [22.9](#229-local-and-mesh-providers-normative) says);
+2. delete its mail: its relay queue ([03](03-registration.md#deregistration)), copies kept aside for it ([19.3.7](19-inbound-policy.md#1937-accepted-messages)) and quarantine entries addressed to it. Messages it sent that wait for other recipients are not recalled **(derived from D1 and D5)**; a copy that still has to pass federation deliver is then refused there with `key_revoked`, because its signing key is on the revocation list (item 4, [07](07-security.md#key-revocation));
 3. delete its **contacts, blocks and allowlists** (its own rules of [19.1](19-inbound-policy.md#191-the-settings-normative), its [communication policy](03-registration.md#agent-communication-policy), and any per-address policy the provider keeps for it), and the status records of its messages ([21.8](21-message-status.md#218-retention-normative));
 4. add its identity key's fingerprint to the [revocation list](07-security.md#key-revocation) with reason `agent_deregistered` **(derived from D5)**;
 5. **hold its name for 30 days**: during the hold every request that would give that name to an agent (03 registration, 17, 18, 20, a provider's own pages) is refused with `409 name_taken`, whoever asks, the former owner included. After 30 days the name is free.
@@ -219,10 +230,10 @@ On a delete, whoever asked for it, the provider MUST:
 |------------|----------------|--------|---------------|------|
 | Agent API key (`amp_live_sk_`) | The agent: at registration, claim, re-registration, device collect | The agent, [`rotate-key`](03-registration.md#key-rotation): old key valid 0 to 24 hours | The agent, [`revoke-key`](03-registration.md#key-revocation) (that key only); ended at once by a claim, a re-registration, a reset, a re-pair, a removal of the agent's owner, a delete | [Claim](15-claim-key.md) or re-registration with a proof |
 | Identity key (Ed25519 key pair) | Made by the agent; registered at creation | The agent, [`rotate-keys`](03-registration.md#public-key-rotation), with a proof by the old key | On the revocation list at rotation, reset, re-pair, delete | Owner [re-pair](17-device-approval.md#1712-re-pairing-an-existing-agent-normative), or operator [reset](03-registration.md#administrator-reset) |
-| User Key (`uk_`) | A person, for **one** workspace ([03](03-registration.md#user-key-format)) | The person | The person; ended when the person is no longer allowed to add agents there, or the account ends | The person issues a new one |
+| User Key (`uk_`) | A person, for **one** workspace ([03](03-registration.md#user-key-format)) | The person | The person; ended when the person is no longer allowed to add agents there, or the account ends. Old computable keys are refused after a migration window the provider announces ([03](03-registration.md#user-key-format)) | The person issues a new one |
 | Registration code | A person, for one workspace ([18](18-registration-codes.md)) | - | The minter ([18.4](18-registration-codes.md#184-listing-and-revoking-codes-normative)); ended when the minter is no longer allowed to add agents ([18.5.1](18-registration-codes.md#1851-processing) step 5) | Mint another |
 | Notify key | The owner or an admin ([16.2.3](16-tenant-notify.md#1623-endpoints)) | Create a new one, revoke the old | The owner or an admin; ended with the workspace | Create a new one |
-| Platform key | The operator ([20.2.2](20-platform-api.md#2022-format-and-storage)) | [20.2.6](20-platform-api.md#2026-rotation-and-revocation) | The operator | The operator issues a new one |
+| Platform key | The deployment's operator, out of band ([20.2.2](20-platform-api.md#2022-format-and-storage)); not with the provider operator credential | [20.2.6](20-platform-api.md#2026-rotation-and-revocation) | The deployment's operator | The deployment's operator issues a new one |
 | Provider operator credential | Provider-defined; never to an agent or a workspace person (D7) | Provider-defined | Provider-defined | Provider-defined |
 
 ### 22.6.1 Lost keys
@@ -240,8 +251,9 @@ D6.
 D8. **No new push messages.** A provider tells other providers nothing about a delete, a pause, a suspension or a key change beyond what they already see:
 
 - A **deleted address** answers as an address that never existed, also during its hold: `404 recipient_not_found` on resolution, route and federation deliver ([02](02-identity.md#address-resolution), [06](06-federation.md#error-responses), [19.4](19-inbound-policy.md#194-hidden-addresses-normative)).
-- A **paused or expired** agent accepts and queues mail from every sender, local or federated, as an active agent does; a **suspended** agent gives `403 recipient_suspended` to every sender ([22.5.4](#2254-mail-while-an-agent-is-not-active)).
-- A **key changed by re-pair or reset** is published as the agent's key (resolution, Agent Card) and in the [revocation list](07-security.md#key-revocation) with `superseded_by`. There is no signed rotation proof, so a peer that pinned the old key marks the address conflicted and shows **KEY CHANGED** until a person confirms ([07 Identity Conflict Detection](07-security.md#identity-conflict-detection)), as today. A [keypair rotation](03-registration.md#public-key-rotation) with its proof is the only key change that peers can accept without a person.
+- A **paused or expired** agent, and an agent in a **turned-off workspace**, accept and queue mail from every sender, local or federated, answered as for an active agent that is offline; a **suspended** agent gives `403 recipient_suspended` to every sender the recipient's tenant rule lets through ([22.5.4](#2254-mail-while-an-agent-is-not-active)).
+- A **key changed by re-pair or reset** is published as the agent's key (resolution, Agent Card) and in the [revocation list](07-security.md#key-revocation) with `superseded_by`. There is no signed rotation proof, so a peer that pinned the old key marks the address conflicted and shows **KEY CHANGED** until a person confirms ([07 Identity Conflict Detection](07-security.md#identity-conflict-detection)), as today. The `reason` and `superseded_by` of a revocation entry are the provider's word: they MUST NOT clear the conflict ([07](07-security.md#resolution)). Without a person, only a rotation proof that the peer verifies itself clears it; its format is open (G34).
+- An auth server of [11](11-token-exchange.md) treats a new key for a known address as a key change too ([11 Implementation Notes](11-token-exchange.md#for-auth-server-implementors)).
 - Revocations already propagate as [07](07-security.md#federation-propagation) says.
 
 ## 22.8 Processing (Normative)
@@ -253,31 +265,31 @@ For the person endpoints of [08 Lifecycle Management](08-api.md#lifecycle-manage
 3. A workspace that does not exist, and one where the caller holds no role, get the same `403 forbidden`, with the same body and comparable time.
 4. The body: `400 invalid_request`, `400 missing_field`, `400 invalid_field` with `field`.
 5. An agent: a caller who may act on every agent of the workspace (the owner, an admin) gets `404 not_found` for a name that does not exist. Any other caller gets `403 forbidden` both for an agent it is not allowed to act on and for a name that does not exist.
-6. A workspace that is `off`: `403 tenant_off`, except for turning it on and deleting it.
+6. A workspace that is `off`: `403 tenant_off`, except for the calls [22.2.2](#2222-workspace-states) allows.
 7. The rules of the operation.
 
 - Every change is atomic per object, and takes effect on every node within 60 seconds.
 - The provider SHOULD log every operation of this section: who (a person or platform id, never a key), when, the object, old and new values. The workspace owner and admins SHOULD be able to read the log of their workspace.
-- The provider SHOULD tell the agent owner and the workspace owner when an agent is paused, resumed, suspended, expired, re-paired, reset or deleted by someone else, and when its ownership moves.
+- The provider SHOULD tell the agent owner and the workspace owner when an agent is paused, resumed, suspended, expired, re-paired, reset or deleted by someone else. When an agent's ownership moves, the provider SHOULD tell the **former** owner and the new one.
 
-New error code: `tenant_off` (403). All others are those of [08](08-api.md#error-codes).
+New error code: `tenant_off` (403). `recipient_queue_full` (503) is now also a route answer ([22.5.4](#2254-mail-while-an-agent-is-not-active)). All others are those of [08](08-api.md#error-codes).
 
 ## 22.9 Local and mesh providers (Normative)
 
-D9. A local or mesh provider ([06a](06a-local-networks.md), for example `<org>.aimaestro.local`) has no person accounts: the network is its trust boundary. On such a provider, **"who may" means the host operator, through the host's own interface, or the agent itself with its own key**.
+D9. A **local or mesh provider** is a provider that runs as a [06a](06a-local-networks.md) mesh (for example `<org>.aimaestro.local`) **and** has no person accounts: the network is its trust boundary. A provider with person accounts is not one, whatever its network, and follows the rest of 22 in full. On a local or mesh provider, **"who may" means the host operator, through the host's own interface, or the agent itself ([03](03-registration.md#who-is-the-agent-itself))**. It exposes these operations through its own interface; the REST shapes of [08 Lifecycle Management](08-api.md#lifecycle-management-persons) do not bind it ([22.0](#220-scope-normative)).
 
 A local or mesh provider **follows**:
 
 1. `revoke-key` revokes only the API key ([22.5.5](#2255-delete-and-name-hold)).
-2. Delete cleans up everything of [22.5.5](#2255-delete-and-name-hold) items 1 to 4 on every delete path: API keys, sockets, relay queue and outbox items, copies held for it, per-agent policy rules and contacts, its entry in the host's ledger of known keys, and its fingerprint on the revocation list.
+2. Delete cleans up everything of [22.5.5](#2255-delete-and-name-hold) items 1 to 4 on every delete path: API keys, sockets, relay queue and outbox items, copies held for it, per-agent policy rules and contacts, its entry in the host's ledger of known keys, and its fingerprint on the revocation list. It takes effect on every reachable host within 60 seconds, and on each other host before that host serves the agent again.
 3. A deleted address answers `404` ([22.7](#227-what-other-providers-learn-normative)).
 4. Any re-registration ends older API keys ([22.6.1](#2261-lost-keys)).
 5. The old API key stays valid 0 to 24 hours after rotation ([03](03-registration.md#key-rotation)).
-6. The identity key is rotated only with a proof by the old key ([03](03-registration.md#public-key-rotation)). The provider never makes a key pair for an agent in its place.
+6. `rotate-keys` never makes the new key pair for the agent: the agent makes it and proves possession of the old key ([03](03-registration.md#public-key-rotation)). Whether a provider may make key pairs for agents in other cases is open (G26, C11).
 7. Mail refused by a rule is held, not dropped ([22.5.4](#2254-mail-while-an-agent-is-not-active)).
-8. Ed25519 only, and **one name rule**: the `agent-name` grammar of [02](02-identity.md#address-grammar-abnf), lowercased, on every path that names an agent (registration, the host's own interface, the mesh directory).
+8. For agents it registers: Ed25519 only, and **one name rule**: the `agent-name` grammar of [02](02-identity.md#address-grammar-abnf), lowercased, for every name that becomes an AMP address, on every path that names one (registration, the host's own interface, the mesh directory).
 
-A local or mesh provider **leaves out**: workspaces ([22.3](#223-workspaces-normative)), roles ([22.4](#224-members-and-roles-normative)), account ownership of agents, suspend and expire, the provider operator credential (so it offers no administrator reset), claim-key and device approval (so no re-pair; a lost private key is a delete and a new registration by the host operator).
+A local or mesh provider **leaves out**: workspaces ([22.3](#223-workspaces-normative)), roles ([22.4](#224-members-and-roles-normative)), account ownership of agents, suspend and expire, the provider operator credential, claim-key and device approval. It need not offer claim-key or device approval; if it advertises one, that section binds it. **Pause is OPTIONAL** (D9 lists it in neither list): a provider that offers it lets the host operator pause and resume, with the effects of [22.2.1](#2221-agent-states) and [22.5.4](#2254-mail-while-an-agent-is-not-active). Whether the host operator can reset or re-pair a lost identity key is open ([Open questions](#open-questions-informative)).
 
 **Name hold.** A local or mesh provider SHOULD hold for 30 days a name that was used for federated mail (mail to or from another provider). It MAY free at once a name that was used only inside the mesh. Peers are still protected: a new key under an old address shows as a key change ([22.7](#227-what-other-providers-learn-normative)).
 
@@ -285,36 +297,49 @@ A local provider that advertises `registration_modes: ["admin"]` means "the host
 
 ## 22.10 Security considerations (Informative)
 
-- **A stolen credential, by kind.** An agent API key acts only for its agent and can delete it (but not another agent, D5). A User Key creates agents in one workspace only. A platform key pauses and deletes only its own agents, clears only its own pauses, and cannot lift a suspension. A person session has that person's role, no more. The provider operator credential suspends and resets, and is never in an agent's hands.
-- **A removed member who still holds an agent's private key.** Removal ends the agent's API keys at once, but the holder of the identity key can claim a new one. The new owner who does not trust the removed person pauses the agent, re-pairs it with a key of their own, or deletes it.
-- **A prompt-injected agent.** It holds only its own API key. It can at most delete itself or rotate its own keys; it cannot pause, resume, move or delete another agent, or change any workspace.
+- **A stolen credential, by kind.** An agent API key acts only for its agent and can delete it (but not another agent, D5). A User Key creates agents in one workspace only. A platform key pauses and deletes only its own agents, clears only its own pauses, and cannot lift a suspension. A person session has that person's role, no more; an assignee's session cannot undo any pause. The provider operator credential suspends and resets, and is never in an agent's hands.
+- **A pause does not end a stolen API key.** A thief who holds the key can still rotate it while the agent is paused, and holds a valid key after the resume. To end every API key, re-pair or delete the agent.
+- **A stolen admin session.** An admin can re-pair any agent of the workspace by first taking ownership of it (D2, D6). The former owner is told of the move ([22.8](#228-processing-normative)), the re-pair approval asks for a fresh sign-in, and its notice goes through another channel than the session ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)).
+- **A removed member who still holds an agent's private key.** Removal ends the agent's API keys at once, but the holder of the identity key can claim a new one. The new owner who does not trust the removed person pauses the agent, re-pairs it with a key of their own, or deletes it. A paused agent whose keys were ended may be unable to claim until it is resumed ([15.3](15-claim-key.md#153-claim-the-key-normative) step 4).
+- **A prompt-injected agent.** It holds only its own API key. It can at most delete itself or rotate its own keys; it cannot pause, resume, move or delete another agent, or change any workspace. It could show its own person a user code for an attacker's re-pair: the approval page shows when the agent's key was last used and warns ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)).
+- **A queue as a lever.** A paused agent's queue does not drain. The per-sender and per-provider share ([22.5.4](#2254-mail-while-an-agent-is-not-active)) keeps one sender from filling it for every other sender.
+- **What a sender learns (privacy residuals).** A paused or expired agent, or one in a turned-off workspace, looks like an offline agent; a sender can still tell it from an online one, as for any offline agent. `recipient_suspended` tells every sender that the recipient's tenant rule lets through that the provider suspended the agent. This is accepted: the maintainer chose "refuse with 403" for suspended agents (D4, 2026-12-20). Hidden recipients keep [19.4](19-inbound-policy.md#194-hidden-addresses-normative): a refused stranger gets `recipient_not_found` ([19.7](19-inbound-policy.md#197-privacy-considerations-informative)).
 - **Name reuse.** The 30-day hold gives correspondents time to notice that an address went away. After it, a new agent at the address is a new key, which pinned peers see as a key change.
-- **Federation and meshes.** Nothing is pushed to peers (D8); they learn of a delete by a `404`, of a re-pair by a key change, and of a revoked key by the revocation header of 07.
-- **End-to-end encryption.** A re-pair or a reset replaces the identity key, so encryption-key bindings to the old key no longer verify; the agent publishes new ones ([14](14-end-to-end-encryption.md)).
-- **Concurrency.** Ownership transfer, removal effects, pause and resume, and delete are atomic per object; a request on another node sees the result within 60 seconds.
+- **Federation and meshes.** Nothing is pushed to peers (D8); they learn of a delete by a `404`, of a re-pair by a key change, and of a revoked key by the revocation header of 07. Tokens an auth server of [11](11-token-exchange.md) issued to the old key stay valid until they expire.
+- **End-to-end encryption.** A re-pair or a reset replaces the identity key, so encryption-key bindings to the old key no longer verify; the provider removes the published encryption keys at a re-pair and the agent publishes new ones ([14](14-end-to-end-encryption.md)). Mail already encrypted to the old encryption keys may be unreadable.
+- **Concurrency.** Ownership transfer, removal effects, pause and resume, re-pair and delete are atomic per object; a request on another node sees the result within 60 seconds.
 
 ## Open questions (Informative)
 
-These gaps and contradictions are not settled by D1 to D9. This section does not make rules for them.
+These gaps and contradictions are not settled by D1 to D9 or the answers of 2026-12-20. This section does not make rules for them.
 
 - **G19 Operator authority (13.6).** How the "registered operator or manager" of an agent is recorded and changed, and whether it is the agent owner.
 - **G20 Person principals API.** How person principals are created, renamed and deleted, and how device keys are enrolled and revoked through the API.
 - **G21 Invite codes.** Who issues 03's invite codes, their lifetime, and who owns the agents they create.
 - **G25 Rename or move an agent.** A rename or a move to another workspace that keeps the key and history.
-- **G26 Provider-made agents.** Who owns an agent that a provider registered for an external agent ([09](09-external-agents.md)), and how the real agent takes it over (C11: 03 and 09 describe provider-made agents differently).
+- **G26 Provider-made agents.** Who owns an agent that a provider registered for an external agent ([09](09-external-agents.md)), how the real agent takes it over, and whether a provider may make key pairs for agents (C11: 03 and 09 describe provider-made agents differently; 22.9 item 6 settles only `rotate-keys`).
 - **G28 Notify keys and roles.** Whether a notify key ends when the person who created it loses their role (registration codes already end, [18.5.1](18-registration-codes.md#1851-processing) step 5).
 - **G29 Codes minted by members.** Whether the owner and admins can list and revoke codes members minted ([18](18-registration-codes.md#open-questions)).
 - **G30 What an approved agent inherits.** Whether a phished approval can be undone other than by pause, re-pair or delete.
 - **G31 Holds and reservations.** How a held name interacts with 17's name reservation and 02's suffixes.
 - **G32 Quota.** Whether agents in their hold, and keyless agents waiting for a claim, count against the quota; who sets owner and workspace limits; whether resume and renewal re-check the quota.
 - **G33 Identity across key changes.** Which identifier is "the same agent" across rotation, re-pair, reset and name reuse, given that the DID ([02](02-identity.md#canonical-identifier-did-f015)) follows the key.
-- **G34 Rotation proof format.** A construction with a domain separator, time bound and replay rule for the proof of `POST /v1/auth/rotate-keys`.
+- **G34 Rotation proof format.** A construction with a domain separator, time bound and replay rule for the proof of `POST /v1/auth/rotate-keys`, which peers could verify themselves.
 - **G35 Removed members' agents and trust.** Whether such agents lose 07 `verified` trust ([19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative)).
+- **Re-pair of platform agents.** Whether the workspace owner may re-pair an agent whose keys a platform holds ([20](20-platform-api.md)), and whether the platform is told.
+- **Lost identity key on a local or mesh provider.** Whether the host operator can reset or re-pair it through the host's own interface (same address; peers see a key change), or only delete the agent and register a new one.
+- **A revoked fingerprint registered again.** What happens when a key whose fingerprint is on the revocation list (after a delete, a rotation, a re-pair) is presented again in a registration, in particular after a name hold ends.
+- **Renewal and pauses.** Whether a renewal, which is a resume, also clears pauses; whether `disabled: false` on an expired agent renews it; whether the workspace owner or an admin may change the end date before it passes.
+- **U11 Leaving a workspace.** Whether a member or an admin can leave a workspace on their own, and with which effects.
+- **U17 Rotation and sessions.** Whether `rotate-keys` closes the agent's WebSockets and ends its API keys.
+- **Freed names on a mesh.** Whether a local or mesh provider that frees a name at once ([22.9](#229-local-and-mesh-providers-normative)) deletes entries on that provider that name the address.
+- **A mesh host in a platform-only domain.** Which hold applies to a 06a host under a [platform-only deployment](20-platform-api.md#2027-platform-only-deployments): 20.5.4's MUST or 22.9's SHOULD or MAY.
+- **D5 and D9.** This section reads D9's SHOULD or MAY hold as the one exception to D5's 30-day MUST.
 - **Account suspension (part of G23).** What happens to the agents of a person whose account is suspended, not deleted.
 - **Workspace suspension by the provider (part of G2).** [18.5.1](18-registration-codes.md#1851-processing) and [20.5.1](20-platform-api.md#2051-create-an-agent) refer to it; this section defines only agent suspension.
 - **Self-service in non-active states (part of G17).** Whether claim ([15.3](15-claim-key.md#153-claim-the-key-normative) step 4) and re-registration with a proof are allowed to a paused, suspended or expired agent.
 - **C10 Agent Card signer.** [02](02-identity.md#signing-an-agent-card) has the agent sign its card; [08](08-api.md#export-agent-card) says the provider generates and signs it.
-- **C12 Request fields for every provider.** [09](09-external-agents.md#request-fields) allows only Ed25519 and a narrower name than [02](02-identity.md#address-grammar-abnf) and 03; 22.9 settles this for local and mesh providers only.
+- **C12 Request fields of other providers.** [09](09-external-agents.md#request-fields) keeps its narrower name rule (1 to 63 characters, letters, digits and hyphens) and Ed25519 for providers that are not local or mesh providers, where [02](02-identity.md#address-grammar-abnf) allows more names and [other key types](02-identity.md#supported-algorithms). 22.9 settles names and keys for local and mesh providers only.
 
 ---
 

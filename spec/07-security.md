@@ -178,7 +178,7 @@ If owner authentication is not implemented, providers MUST implement alternative
 - **Tenant verification**: Require proof of domain ownership
 - **Invite-only**: Require invite codes from existing members
 - **Rate limiting**: Limit registrations per IP/source
-- **Manual approval**: Require admin approval for new agents: [device approval](17-device-approval.md) in which only workspace admins may approve ([22.1](22-agent-lifecycle.md#221-actors-normative))
+- **Manual approval**: Require admin approval for new agents: [device approval](17-device-approval.md) in which only workspace admins may approve ([22.1](22-agent-lifecycle.md#221-actors-normative)). On a local or mesh provider, the host operator approves ([22.9](22-agent-lifecycle.md#229-local-and-mesh-providers-normative))
 
 ## API Authentication
 
@@ -625,6 +625,8 @@ A conflicted address can be resolved by:
 
 Once resolved, agents MUST update the cached fingerprint.
 
+The `reason` and `superseded_by` of a [revocation entry](#revocation-record) are the provider's word, not a proof: they MUST NOT clear a conflict. Without a person, only a rotation proof that the peer verifies itself clears it; its format is still open ([22](22-agent-lifecycle.md#open-questions-informative), G34). A re-pair or an administrator reset has no such proof ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)).
+
 ### Error Code
 
 | Code | HTTP Status | Description |
@@ -976,13 +978,13 @@ All message paths MUST check suspension status:
 |------|----------|
 | `POST /v1/route` from suspended agent | HTTP 403 with error code `agent_suspended` |
 | `POST /v1/route` to suspended agent | HTTP 403 with error code `recipient_suspended` |
-| WebSocket connection by suspended agent | Close with code 4003 and reason `agent_suspended` |
+| WebSocket connection by suspended agent | Close with code 4003 and reason `agent_suspended` (a paused agent: `agent_disabled`; an expired one: `agent_expired`; an agent in a turned-off workspace: `tenant_off`, [22.2.1](22-agent-lifecycle.md#2221-agent-states)) |
 | Webhook delivery to suspended agent | Skip delivery; message remains in relay queue |
 | Relay pickup by suspended agent | HTTP 403 with error code `agent_suspended` |
 
 Messages already in a relay queue are NOT deleted when an agent is suspended. They are held and delivered after unsuspension (if they have not expired).
 
-The rules of this table apply to a **suspended** agent, on every path: local route, the WebSocket `route` frame, mesh forwarding and federation deliver. A **paused** or **expired** agent is not suspended: its own calls get `agent_disabled` or `agent_expired`, but a new message to it is accepted and queued, and the sender cannot tell it from an active agent ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). A suspended, paused or expired agent can still delete itself, rotate its API key or keypair, revoke its API key, and read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)); see [22.2.1](22-agent-lifecycle.md#2221-agent-states).
+The rules of this table apply to a **suspended** agent, on every path: local route, the WebSocket `route` frame, mesh forwarding and federation deliver. A **paused** or **expired** agent is not suspended: its own calls get `agent_disabled` or `agent_expired`, but a new message to it is accepted and queued and answered as for an active agent that is offline ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). An agent in a turned-off workspace is handled as a paused one, with the code `tenant_off` for its own calls ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)). A suspended, paused or expired agent can still delete itself, rotate its API key or keypair, and revoke its API key, and MAY read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)); see [22.2.1](22-agent-lifecycle.md#2221-agent-states).
 
 ### Unsuspension
 

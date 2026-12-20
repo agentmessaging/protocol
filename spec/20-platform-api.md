@@ -255,7 +255,7 @@ Content-Type: application/json
 
 - The address is `{name}@{tenant}.{provider domain}`. `{name}` follows the `agent-name` grammar of [02](02-identity.md#address-grammar-abnf) and is lowercased. The reserved name `_provider` gets `409 name_taken` ([03](03-registration.md#reserved-names)).
 - A `webhook_secret` the platform sends MUST be at least 43 characters (the platform makes it from at least 256 random bits, for example base64url of 32 random bytes) and at most 256 printable ASCII characters. A shorter or longer one gets `400 invalid_field`. A secret the provider makes has at least 256 random bits.
-- The agent's **creator and owner is the tenant owner**: the provider sets 03's `owner_id` to the tenant owner's user id, never to the assignee. The platform holds the agent's keys; no member gains the rights of a creator. The assignee MAY see the agent object ([20.5.2](#2052-read-and-list)) and pause the agent through the provider's own interface. Neither the assignee nor any member MAY see the agent's messages, message metadata or message status ([21](21-message-status.md)); the provider MUST NOT show them.
+- The agent's **creator and owner is the tenant owner**: the provider sets 03's `owner_id` to the tenant owner's user id, never to the assignee. When the tenant's ownership is transferred ([22.3](22-agent-lifecycle.md#223-workspaces-normative)), `owner_id` of its platform agents becomes the new tenant owner's id in the same step. The platform holds the agent's keys; no member gains the rights of a creator. The assignee MAY see the agent object ([20.5.2](#2052-read-and-list)) and pause the agent through the provider's own interface. Neither the assignee nor any member MAY see the agent's messages, message metadata or message status ([21](21-message-status.md)); the provider MUST NOT show them.
 - The provider records the agent as a platform agent of this platform.
 
 Answers:
@@ -317,16 +317,16 @@ A platform key MAY list and read hand-made agents of a tenant in its scope ([20.
 | `status` | Set by | Meaning |
 |----------|--------|---------|
 | `active` | | Normal |
-| `disabled` | A pause: `PATCH {"disabled": true}` with a platform key, the tenant owner, an administrator, or the assignee ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) | Paused ("disabled" is the wire name). The agent object carries `disabled_by`: the list of distinct pauses in force, each `"platform"`, `"owner"` (the agent owner, for a platform agent the tenant owner), `"admin"` or `"assignee"` (the current assignee) |
+| `disabled` | A pause: `PATCH {"disabled": true}` with a platform key, the agent owner, the tenant owner, an administrator, or the assignee ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) | Paused ("disabled" is the wire name). The agent object carries `disabled_by`: the list of distinct pauses in force, each `"platform"`, `"owner"` (the agent owner, for a platform agent the tenant owner), `"admin"` (an administrator, or the tenant owner when it is not the agent owner) or `"assignee"` (the current assignee) |
 | `expired` | The end date the agent owner set ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)) | Renewed as a resume |
 | `suspended` | The provider only ([07](07-security.md#agent-suspension)) | Only the provider lifts it. Reported as `suspended` also when the agent is paused or expired as well |
 
-**Pauses stack** ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)). Each of the platform, the tenant owner, an administrator and the assignee can set its own pause. The agent is paused while any pause remains. A pause is cleared by whoever set it, or by the agent owner (for a platform agent, the tenant owner) or an administrator, who clear every pause:
+**Pauses stack** ([22.5.3](22-agent-lifecycle.md#2253-pause-suspend-expire)). Each of the platform, the agent owner, the tenant owner, an administrator and the assignee can set its own pause. The agent is paused while any pause remains. Only the agent owner (for a platform agent, the tenant owner), the tenant owner and administrators resume, and their resume clears every pause (D3):
 
 - `PATCH {"disabled": false}` with a platform key clears only the platform's pause. The answer is `200` with the agent object; if other pauses remain, `status` stays `disabled` and `disabled_by` lists them.
-- An assignee clears only the assignee's pause. When the assignee changes (`PATCH for_user_id`, or member removal), the earlier assignee's pause becomes an owner pause and is listed as `"owner"`; only the tenant owner or an administrator can clear it. A new assignee starts with no pause of its own. So an assignee that a platform key appoints cannot lift the platform's, the owner's or an administrator's pause.
+- The assignee can pause but cannot resume: its `{"disabled": false}` gets `403 forbidden`. When the assignee changes (`PATCH for_user_id`, or member removal), the earlier assignee's pause becomes an owner pause and is listed as `"owner"`. A new assignee starts with no pause of its own.
 
-A paused or expired agent behaves as [22.2.1](22-agent-lifecycle.md#2221-agent-states) says: its own calls get `403 agent_disabled` or `403 agent_expired` (except deleting itself, rotating or revoking its keys, and what [21.6](21-message-status.md#216-who-may-ask-normative) allows), its WebSocket closes with code `4003` and that reason. A new message to it is accepted and queued, so a sender cannot tell it from an active agent; queued messages are delivered after it is back, if they have not expired ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). A message to a suspended agent gets `403 recipient_suspended`.
+A paused or expired agent behaves as [22.2.1](22-agent-lifecycle.md#2221-agent-states) says: its own calls get `403 agent_disabled` or `403 agent_expired` (except deleting itself, rotating or revoking its keys, and what [21.6](21-message-status.md#216-who-may-ask-normative) allows), its WebSocket closes with code `4003` and that reason. A new message to it is accepted and queued and answered as for an active agent that is offline; queued messages are delivered after it is back, if they have not expired ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)). A message to a suspended agent gets `403 recipient_suspended`.
 
 ### 20.5.7 Lost answers and lost keys
 
@@ -421,7 +421,8 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes) 
 | `seat_limit_reached` | 403 | *New.* No free seat for a new member |
 | `agent_limit_reached` | 403 | The agent quota for the owner or tenant is full (also used by [18](18-registration-codes.md#1812-errors-normative)) |
 | `agent_disabled` | 403 | A paused (disabled) agent's own call ([20.5.6](#2056-agent-status)) |
-| `recipient_suspended` | 403 | A message to a suspended agent ([20.5.6](#2056-agent-status)); a paused or expired agent's mail is queued |
+| `agent_expired` | 403 | An expired agent's own call ([20.5.6](#2056-agent-status)) |
+| `recipient_suspended` | 403 | A message to a suspended agent ([20.5.6](#2056-agent-status)); mail to a paused or expired agent, or to an agent whose tenant is turned off, is queued |
 | `not_found` | 404 | No such tenant or tenant outside the scope (one answer), no such agent; every `/v1/platform/` path where the API is off |
 | `tenant_taken` | 409 | *New.* The tenant exists outside the platform's scope, or the name is reserved |
 | `registration_closed` | 403 | *New.* A platform-only deployment: tenants and agents are created only through this API ([20.2.7](#2027-platform-only-deployments)) |
