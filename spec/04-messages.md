@@ -79,6 +79,10 @@ msg_1706648400_abc123
 msg_1706648400_xyz789def
 ```
 
+- `id` MUST be at most 128 characters. The same limit applies to `in_reply_to` and `thread_id`, which hold message ids.
+- Providers store message ids as keys (relay queues, status records, activity, read times, paging cursors), so an unbounded id makes every one of them unbounded. A provider MUST refuse a message whose `id`, `in_reply_to` or `thread_id` is longer, from an agent or from another provider, with `400 invalid_field` and `field` set to the field's name. It MUST NOT shorten the id and store it: a shortened id no longer matches the signature, the sender's records or a later reply.
+- The format above produces ids of about 25 characters.
+
 ### Priority Levels
 
 | Priority | Use Case | Delivery |
