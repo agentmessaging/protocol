@@ -44,7 +44,7 @@ Transitions:
 
 - A final status MUST NOT change while the record is kept, with one exception: the `basis` of `delivered` MAY change once, from `socket_written`, `webhook_2xx` or `fetched` to `acknowledged`; it is shown as [21.7](#217-privacy-normative) says. When the record is removed ([21.8](#218-retention-normative)), the answer becomes `unknown`.
 - Each transition MUST be a single atomic write that succeeds only from a non-final status, or for the basis change only from `socket_written`, `webhook_2xx` or `fetched` (for example a conditional update). When several API nodes race (an ack on one node, the expiry or a webhook result on another), the first write wins and the others change nothing.
-- `read` is not a status. A provider MUST NOT report that a message was read ([12.2](12-notification.md#122-delivery-basis-normative-for-notifyv1)); read receipts stay in [05](05-routing.md#read-receipts).
+- `read` is not a status. A provider MUST NOT report to the sender that a message was read, in this answer or in any other answer, receipt or view meant for the sender ([12.2](12-notification.md#122-delivery-basis-normative-for-notifyv1)); read receipts stay in [05](05-routing.md#read-receipts). The recipient's own tenant MAY see when its agents read a message ([21.7](#217-privacy-normative), "Read, for the recipient's tenant").
 
 ## 21.2 Delivery basis (Normative)
 
@@ -230,6 +230,12 @@ What remains visible across tenants:
 
 These rules apply in the same way to any interface through which the provider shows this status ([21.6](#216-who-may-ask-normative)). A provider SHOULD say in its documentation whether it offers the opt-in.
 
+**Read, for the recipient's tenant.** A provider MAY show the owner and administrators of a tenant, through its own interface, the time one of the tenant's own agents first marked a message read (`POST /v1/messages/{id}/read`, [05](05-routing.md#read-receipts)). It shows a platform key only under [20.2.8](20-platform-api.md#2028-tenant-activity). The rules:
+
+- It records a read only for a message that agent really received, and only the time: never content.
+- It MUST NOT show it to the sending agent, nor in any answer, receipt or view meant for the sender's tenant. The one exception is a sender in the same tenant under the rule above: then the tenant is looking at its own agents. Even then, this endpoint does not report it (21.1).
+- It is not a delivery receipt. A sender in another tenant learns of a read only through a read receipt the recipient chose to send ([05](05-routing.md#read-receipts)).
+
 ## 21.8 Retention (Normative)
 
 - A provider MUST keep the record of an accepted message until at least 24 hours after the later of two times: when its status became final, and its `expires_at` (when the held view of [21.7](#217-privacy-normative) shows the outcome).
@@ -295,7 +301,7 @@ Codes that appear only as `error` in a `failed` status ([21.3](#213-outcomes-aft
 - **Batch.** `POST /v1/messages/status` with up to 100 ids, for a sender that tracks many messages.
 - **Push.** A `message.status` event on the sender's WebSocket, or on a [16](16-tenant-notify.md) stream, when a status becomes final.
 - **Across federation.** The recipient's provider could report settlement back to the sending provider (a signed federation receipt), so `federated` could become `acknowledged`. The held view of 21.7 would then have to travel with it.
-- **Read.** Whether read receipts (05) belong here as a separate field.
+- **Read.** Whether read receipts (05) belong in this answer as a separate field. (A read shown to the recipient's own tenant is settled in 21.7.)
 - **Minimum TTL.** Should 04 or 05 set a minimum relay TTL, so that 21.7 item 4 is not needed?
 - **`agent_id` reuse.** 03 lets the client choose `agent_id` and does not forbid reusing one. Should 03 forbid reuse, so that `agent_id` is a safe binding everywhere? 21.6 avoids the question by binding to the provider's own record id.
 - **Persons.** Status for person senders ([13](13-person-principals.md)), once 13 defines a stable person id and how a person authenticates to the REST API.

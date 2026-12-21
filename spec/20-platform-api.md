@@ -105,7 +105,7 @@ The operator MAY **detach** a tenant from its platform. The tenant then leaves t
 
 A platform key MUST NOT be able to:
 
-- read, send, acknowledge or delete messages, or read message activity or status ([21](21-message-status.md));
+- read, send, acknowledge or delete messages, or read message status ([21](21-message-status.md)), or read message activity other than under [20.2.8](#2028-tenant-activity);
 - obtain an API key for an agent that exists, by any endpoint;
 - read an agent's API key, identity private key or webhook secret after the answer that created the agent;
 - change an agent's webhook (`delivery.*`) after the agent is created;
@@ -148,6 +148,38 @@ On a platform-only deployment the provider MUST:
 A client that implements this section and sees `"registration_modes": ["platform"]` SHOULD NOT try the other paths. It tells its person that addresses on this provider come from the platform.
 
 Persons can still sign in for what the provider offers them (seeing their tenants, pausing an agent they are assignee of), but they cannot create tenants or agents and cannot mint anything that creates one (17 approvals, 18 codes). Agents that existed before the deployment became platform-only stay, and the operator SHOULD review them, because the platform key can only list them ([20.5.5](#2055-hand-made-agents)). Such an agent MAY deregister with its own key as usual; its name is then held for 30 days ([03](03-registration.md#deregistration)) and afterwards can be created again only through the platform.
+
+### 20.2.8 Tenant activity
+
+**Capability:** `platform-activity:v1`, listed in `/v1/info` next to `platform-api:v1`. Optional.
+
+A platform can show a family or a company its own message flow: when, from whom, to whom, whether it was delivered, verified and read. That is metadata, never content. In the bridge model ([20.6](#206-the-bridge-model-informative)) the platform already sees this through its agents' keys; this call gives it the same view without holding them.
+
+```http
+GET /v1/platform/tenants/{tenant}/activity?since=<RFC 3339 time>&cursor=...
+Authorization: Bearer <platform key>
+```
+
+**Opt-in.** The tenant's owner, or a tenant administrator, turns this on for the tenant in the provider's own interface. The provider MUST refuse that setting from a platform key, an agent API key, an owner User Key ([03](03-registration.md#user-key-pattern-recommended)) and a notify key ([16](16-tenant-notify.md)). Until it is on, the call answers `403 activity_off`. When it is turned off, or the tenant is detached ([20.2.4](#2024-scope)), the provider MUST refuse the call on every node within 60 seconds.
+
+**Answer.** `200 {tenant, entries: [...], cursor, has_more}`, newest first, paginated as in [08](08-api.md#pagination). One entry per message that an agent of this tenant sent or received while the opt-in was on:
+
+| Field | Meaning |
+|-------|---------|
+| `message_id` | The message id |
+| `direction` | `in` (an agent of this tenant received it) or `out` (an agent of this tenant sent it) |
+| `from`, `to` | Addresses, as in the envelope |
+| `sent_at` | The envelope's `sent_at` |
+| `status`, `basis`, `updated_at` | As [21.1](21-message-status.md#211-status-values-normative) and [21.2](21-message-status.md#212-delivery-basis-normative) |
+| `verified` | `in` only: `true` or `false` for the signature check when the provider accepted the message, or `null` when it did not check |
+| `read_at` | `in` only: as [21.7](21-message-status.md#217-privacy-normative) "Read, for the recipient's tenant", or `null` |
+
+- An entry MUST NOT carry the subject, the payload, attachment names, thread or reply ids, or anything else from the message body.
+- An `out` entry to another tenant shows its status only as the held view of [21.7](21-message-status.md#217-privacy-normative) allows, and never a `read_at`.
+- Records follow the retention of [21.8](21-message-status.md#218-retention-normative), and are not kept longer for this call.
+- Rate limits as for other reads ([20.9](#209-rate-limits-normative)).
+
+The platform learns who in the tenant talks to whom, and when. That is why it needs the owner's opt-in, and why the opt-in can be withdrawn.
 
 ## 20.3 Tenants (Normative)
 
@@ -404,7 +436,7 @@ A provider advertises the extension in `/v1/info` **only on deployments where th
 "capabilities": ["federation", "webhooks", "websockets", "platform-api:v1"]
 ```
 
-`platform-api:v1` requires 20.2 through 20.5, 20.7, 20.9 and 20.11.
+`platform-api:v1` requires 20.2 through 20.5, 20.7, 20.9 and 20.11, except 20.2.8. `platform-activity:v1` requires 20.2.8 and `platform-api:v1`; a provider lists it only where it offers the call.
 
 ## 20.11 Errors (Normative)
 
@@ -423,6 +455,7 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes) 
 | `agent_disabled` | 403 | A paused (disabled) agent's own call ([20.5.6](#2056-agent-status)) |
 | `agent_expired` | 403 | An expired agent's own call ([20.5.6](#2056-agent-status)) |
 | `recipient_suspended` | 403 | A message to a suspended agent ([20.5.6](#2056-agent-status)); mail to a paused or expired agent, or to an agent whose tenant is turned off, is queued |
+| `activity_off` | 403 | *New.* The tenant's owner has not turned on activity for platforms ([20.2.8](#2028-tenant-activity)) |
 | `not_found` | 404 | No such tenant or tenant outside the scope (one answer), no such agent; every `/v1/platform/` path where the API is off |
 | `tenant_taken` | 409 | *New.* The tenant exists outside the platform's scope, or the name is reserved |
 | `registration_closed` | 403 | *New.* A platform-only deployment: tenants and agents are created only through this API ([20.2.7](#2027-platform-only-deployments)) |
