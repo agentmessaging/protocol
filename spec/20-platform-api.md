@@ -156,21 +156,21 @@ Persons can still sign in for what the provider offers them (seeing their tenant
 A platform can show a family or a company its own message flow: when, from whom, to whom, whether it was delivered, verified and read. That is metadata, never content. In the bridge model ([20.6](#206-the-bridge-model-informative)) the platform already sees this through its agents' keys; this call gives it the same view without holding them.
 
 ```http
-GET /v1/platform/tenants/{tenant}/activity?since=<RFC 3339 time>&cursor=...
+GET /v1/platform/tenants/{tenant}/activity?since=<RFC 3339>&until=<RFC 3339>&limit=<1-100, default 50>&cursor=...
 Authorization: Bearer <platform key>
 ```
 
 **Opt-in.** The tenant's owner, or a tenant administrator, turns this on for the tenant in the provider's own interface. The provider MUST refuse that setting from a platform key, an agent API key, an owner User Key ([03](03-registration.md#user-key-pattern-recommended)) and a notify key ([16](16-tenant-notify.md)). Until it is on, the call answers `403 activity_off`. When it is turned off, or the tenant is detached ([20.2.4](#2024-scope)), the provider MUST refuse the call on every node within 60 seconds.
 
-**Answer.** `200 {tenant, entries: [...], cursor, has_more}`, newest first, paginated as in [08](08-api.md#pagination). One entry per message that an agent of this tenant sent or received while the opt-in was on:
+**Answer.** `200 {tenant, entries: [...], cursor, has_more}`, newest first, paginated as in [08](08-api.md#pagination). One entry per message and direction, for messages that an agent of this tenant sent or received while the opt-in was on. `since` and `until` filter on `accepted_at`. A message between two agents of the tenant has two entries, `out` and `in`:
 
 | Field | Meaning |
 |-------|---------|
 | `message_id` | The message id |
 | `direction` | `in` (an agent of this tenant received it) or `out` (an agent of this tenant sent it) |
 | `from`, `to` | Addresses, as in the envelope |
-| `sent_at` | The envelope's `sent_at` |
-| `status`, `basis`, `updated_at` | As [21.1](21-message-status.md#211-status-values-normative) and [21.2](21-message-status.md#212-delivery-basis-normative) |
+| `accepted_at` | When this provider accepted the message (for `in`, from the sender or from another provider) |
+| `status`, `basis`, `updated_at` | As [21.1](21-message-status.md#211-status-values-normative) and [21.2](21-message-status.md#212-delivery-basis-normative). On `out`, the delivery to the recipient; on `in`, the delivery to this tenant's own agent, shown exactly |
 | `verified` | `in` only: `true` or `false` for the signature check when the provider accepted the message, or `null` when it did not check |
 | `read_at` | `in` only: as [21.7](21-message-status.md#217-privacy-normative) "Read, for the recipient's tenant", or `null` |
 

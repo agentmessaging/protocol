@@ -230,10 +230,12 @@ What remains visible across tenants:
 
 These rules apply in the same way to any interface through which the provider shows this status ([21.6](#216-who-may-ask-normative)). A provider SHOULD say in its documentation whether it offers the opt-in.
 
-**Read, for the recipient's tenant.** A provider MAY show the owner and administrators of a tenant, through its own interface, the time one of the tenant's own agents first marked a message read (`POST /v1/messages/{id}/read`, [05](05-routing.md#read-receipts)). It shows a platform key only under [20.2.8](20-platform-api.md#2028-tenant-activity). The rules:
+**Read, for the recipient's tenant.** A provider MAY show the owner and administrators of a tenant the time one of the tenant's own agents first marked a message read (`POST /v1/messages/{id}/read`, [05](05-routing.md#read-receipts)). It shows them through its own interface, which includes its API called with the owner's or administrator's own session (for example a dashboard in their browser). It shows a platform key only under [20.2.8](20-platform-api.md#2028-tenant-activity). The rules:
 
 - It records a read only for a message that agent really received, and only the time: never content.
-- It MUST NOT show it to the sending agent, nor in any answer, receipt or view meant for the sender's tenant. The one exception is a sender in the same tenant under the rule above: then the tenant is looking at its own agents. Even then, this endpoint does not report it (21.1).
+- It MUST NOT show it to the sending agent, in this endpoint or anywhere else (21.1).
+- It MUST NOT show it in any answer, receipt or view meant for another tenant. When sender and recipient are both members of this tenant (the same-tenant rule above), the tenant's owner and administrators MAY see it: it is one tenant looking at its own agents.
+- A member whose role limits them to their own agents MUST NOT see the read time of another member's agent.
 - It is not a delivery receipt. A sender in another tenant learns of a read only through a read receipt the recipient chose to send ([05](05-routing.md#read-receipts)).
 
 ## 21.8 Retention (Normative)
