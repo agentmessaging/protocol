@@ -79,9 +79,9 @@ msg_1706648400_abc123
 msg_1706648400_xyz789def
 ```
 
-- `id` MUST be at most 128 characters, each an ASCII letter, digit, `_`, `-`, `.` or `:`. The first character MUST NOT be `.`: providers and clients keep messages as files named after the id, and a leading `.` makes a hidden file (and `..` a directory). The same rule applies to `in_reply_to` and `thread_id`, which hold message ids. The format above is RECOMMENDED, not required: a provider MUST NOT refuse an id that keeps this rule because it does not follow the format (for example a UUID).
-- Providers store message ids as keys (relay queues, status records, activity, read times, paging cursors), so an unbounded id makes every one of them unbounded. A provider MUST refuse a message whose `id`, `in_reply_to` or `thread_id` breaks this rule, from an agent or from another provider, with `400 invalid_field` and `field` set to the field's name. It MUST NOT shorten the id and store it: a shortened id no longer matches the signature, the sender's records or a later reply.
-- The format above produces ids of about 25 characters.
+- `id` MUST have this format: `msg_`, then the time the id was made as a Unix timestamp in digits (seconds or milliseconds), then `_`, then 1 to 64 ASCII letters and digits chosen at random. As a pattern: `^msg_[0-9]{1,20}_[A-Za-z0-9]{1,64}$`. The same rule applies to `in_reply_to` and `thread_id`, which hold message ids.
+- Providers store message ids as keys (relay queues, status records, activity, read times, paging cursors), so the format also bounds them: an id is at most 89 characters. A provider MUST refuse a message whose `id`, `in_reply_to` or `thread_id` does not have this format, from an agent or from another provider, with `400 invalid_field` and `field` set to the field's name. It MUST NOT shorten the id and store it: a shortened id no longer matches the signature, the sender's records or a later reply.
+- The random part SHOULD be at least 6 characters, so two ids made in the same second do not collide. Real ids are about 25 characters.
 
 ### Priority Levels
 
