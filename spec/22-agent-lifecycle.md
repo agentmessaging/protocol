@@ -106,6 +106,7 @@ D1.
 | Transfer ownership | The owner offers; the new owner accepts | Workspace `active`; the new owner is an **existing admin** of the workspace, and accepts | The admin becomes the only owner; the former owner becomes an admin **(derived from D1)**; the platform agents whose owner was the former workspace owner get the new owner ([20.5.1](20-platform-api.md#2051-create-an-agent)) | `403 forbidden` (not the owner, or not the named admin); `400 invalid_field` (the person is not an admin); `404 not_found` (no offer to accept); `403 tenant_off` |
 | Turn off | The owner, an admin | Workspace `active` | State `off` ([22.2.2](#2222-workspace-states)) | `403 forbidden` |
 | Turn on | The owner, an admin **(derived from D1)** | Workspace `off` | State `active` | `403 forbidden` |
+| Detach from its platform | **The owner** (or the operator, [20.2.4](20-platform-api.md#2024-scope)) | The workspace is in a platform's scope | It leaves the scope; agents, members and settings stay | `403 forbidden` |
 | Delete | **The owner only** | - | [Workspace deletion](#workspace-deletion) | `403 forbidden` |
 
 - **One owner.** A workspace has exactly one owner at every moment. Agents in it can each have their own agent owner ([22.5.2](#2252-owner-and-assignee)); that does not make them owners of the workspace.

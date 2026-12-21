@@ -99,7 +99,14 @@ Scope belongs to the platform. Every key of a platform has the same scope, and k
 
 A platform key MUST NOT reach a tenant outside its platform's scope. For such a tenant the answer is the answer for a tenant that does not exist (`404 not_found`), except for `PUT` on the tenant ([20.3](#203-tenants-normative)).
 
-The operator MAY **detach** a tenant from its platform. The tenant then leaves the scope; its agents, members and settings stay. The provider MUST refuse the platform's keys for a detached tenant on every node within 60 seconds. See [20.8](#208-security-and-privacy-considerations-informative) for what the platform still holds after a detach.
+A tenant can be **detached** from its platform by its owner or by the operator. The tenant then leaves the scope; its agents, members and settings stay.
+
+- The provider MUST let the tenant's owner detach it, in the provider's own interface, with an explicit confirmation. Only the owner's own signed-in session can do this: the provider MUST refuse it from an administrator or member, a platform key, an agent API key, a User Key ([03](03-registration.md#user-key-pattern-recommended)) and a notify key ([16](16-tenant-notify.md)).
+- The operator MAY detach a tenant.
+- Before the owner confirms, the provider SHOULD say what the platform still holds ([20.8](#208-security-and-privacy-considerations-informative)) and, on a platform-only deployment ([20.2.7](#2027-platform-only-deployments)), that no new agents can be created in the tenant afterwards.
+- The owner cannot undo a detach alone. The tenant enters a scope again only when the operator adds it with the owner's agreement, as above.
+
+The provider MUST refuse the platform's keys for a detached tenant on every node within 60 seconds. See [20.8](#208-security-and-privacy-considerations-informative) for what the platform still holds after a detach.
 
 ### 20.2.5 What a platform key cannot do
 
