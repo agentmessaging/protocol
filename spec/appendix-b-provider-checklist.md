@@ -203,6 +203,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | Scope belongs to the platform; a tenant outside it answers like a missing tenant; `PUT` on it answers `409 tenant_taken` and never enters the scope | [20 - Platform API](20-platform-api.md#2024-scope) |
 | High | Pauses stack: a platform key clears only its own pause; an assignee cannot resume; an earlier assignee's pause becomes an owner pause; neither can lift the owner's or an administrator's pause or a suspension | [20 - Platform API](20-platform-api.md#2056-agent-status) |
 | High | A detached tenant or a removed platform is refused on every node within 60 s | [20 - Platform API](20-platform-api.md#2024-scope) |
+| High | The tenant's owner can detach it from its platform, with their own session only | [20 - Platform API](20-platform-api.md#2024-scope) |
 | High | A removed platform key is refused on every node within 60 s | [20 - Platform API](20-platform-api.md#2026-rotation-and-revocation) |
 | High | Every answer with `api_key` or `webhook_secret` carries `Cache-Control: no-store`; a platform-supplied webhook secret is at least 43 characters | [20 - Platform API](20-platform-api.md#2051-create-an-agent) |
 | High | Webhook URLs checked against SSRF rules at creation and at every delivery | [05 - Routing](05-routing.md#ssrf-prevention) |
