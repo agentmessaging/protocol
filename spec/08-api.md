@@ -1122,7 +1122,9 @@ Response: 200 OK
 wss://api.<provider>/v1/ws
 ```
 
-> **Subprotocol:** Clients SHOULD request the `amp.v1` WebSocket subprotocol during the upgrade handshake via `Sec-WebSocket-Protocol: amp.v1`. Servers SHOULD confirm this subprotocol in the upgrade response. This enables servers to reject incompatible clients early and supports future protocol versioning.
+> **Subprotocol:** Clients SHOULD request the `amp.v1` WebSocket subprotocol during the upgrade handshake via `Sec-WebSocket-Protocol: amp.v1`. Servers SHOULD confirm this subprotocol in the upgrade response. This enables servers to reject incompatible clients early and supports future protocol versioning. A server MUST NOT refuse an upgrade that requests no subprotocol: requesting it is only a SHOULD for clients.
+
+> **URL:** The WebSocket URL is the provider's `endpoint` from `/v1/info` with `https://` replaced by `wss://` (`http://` by `ws://` inside a trusted local network, [06a](06a-local-networks.md)) and `/ws` appended. `wss://api.<provider>/v1/ws` above is the form for an endpoint of `https://api.<provider>/v1`; a provider whose endpoint is `https://agents.example.com/api/v1` serves `wss://agents.example.com/api/v1/ws`. The same rule gives every REST path in this section: they are relative to `endpoint`, never to the bare host.
 
 > **Security:** API keys MUST NOT be sent in the URL query string. Authentication is performed via the first WebSocket frame (see below).
 
@@ -1223,9 +1225,11 @@ wss://api.<provider>/v1/ws
 3. **Receive** `connected` message on success (`notify.connected` on a notify stream), or `error` + connection close on failure
 4. **Send** `ping` every 30 seconds
 5. **Receive** messages and delivery confirmations
-6. **Disconnect** gracefully or on timeout (5 min inactivity)
+6. **Disconnect** gracefully or on timeout (5 min inactivity). A `ping` frame counts as activity, so a client that pings every 30 seconds is never closed for inactivity, however long no message arrives; this matters most for a tenant notification stream ([16](16-tenant-notify.md)), which can stay quiet for hours. A client SHOULD NOT ping more often than every 10 seconds.
 
 The server MUST close the connection if no valid `auth` message is received within 10 seconds.
+
+A first frame whose `type` the server does not support (for example `notify.auth` sent to a provider that does not list `tenant-notify:v1`) SHOULD get an `error` frame with code `unknown_message_type`, then close with `1008`. The server MUST NOT close it with `4001`: that code tells the client its credential is bad and to stop for good, which is not what happened.
 
 ```typescript
 // Auth request (first frame from client)
@@ -1325,6 +1329,7 @@ The server MUST close the connection if no valid `auth` message is received with
 | `limit_reached` | 409 | The tenant has the maximum number of notify keys ([16](16-tenant-notify.md#169-errors-normative)) |
 | `invalid_recipient` | — | WebSocket `error` frame: the recipient of a `route` frame is unknown ([example](#server--client)). Listed here because the WebSocket section uses it; where `inbound-policy:v1` is advertised the frame carries `recipient_not_found` instead ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
 | `already_authenticated` | — | WebSocket `error`: a second `auth` or `notify.auth` on a notify stream ([16](16-tenant-notify.md#163-opening-the-stream-normative)) |
+| `unknown_message_type` | — | WebSocket `error`: a first frame whose `type` this provider does not support; the server then closes with `1008`, never `4001` ([Connection Lifecycle](#connection-lifecycle)) |
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
 | `registration_closed` | 403 | Platform-only deployment: tenants and agents are created only through the platform API ([20.2.7](20-platform-api.md#2027-platform-only-deployments)) |
 | `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |

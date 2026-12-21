@@ -147,7 +147,7 @@ The 10-second authentication deadline of Sections 05 and 08 applies. On success,
 - The provider MUST rate limit `notify.auth` attempts per client address ([16.6](#166-rate-limits-normative)).
 - The provider MAY cap the number of open streams per tenant. The cap MUST be at least 1 and SHOULD be at least 2, so that a new gateway can connect before the old one disconnects.
 
-Frames use the envelope of Section 08: `{"type": ..., "data": {...}}` for events, and `{"type": "error", "error": <code>, "message": <text>}` for errors. The client sends `{"type": "ping"}` every 30 seconds and the provider answers `pong`, as for agent sockets.
+Frames use the envelope of Section 08: `{"type": ..., "data": {...}}` for events, and `{"type": "error", "error": <code>, "message": <text>}` for errors. The client sends `{"type": "ping"}` every 30 seconds and the provider answers `pong`, as for agent sockets. Pings count as activity, so a quiet notify stream is never closed by the inactivity timeout of Section 08.
 
 ### 16.3.1 Close codes
 
@@ -279,7 +279,7 @@ A provider advertises the extension in `/v1/info`:
 "capabilities": ["federation", "webhooks", "websockets", "tenant-notify:v1"]
 ```
 
-`tenant-notify:v1` requires 16.2 through 16.6 and 16.9. A client MUST NOT send `notify.auth` to a provider that does not list it. Such a provider closes the socket as for any first frame that is not `auth` (05).
+`tenant-notify:v1` requires 16.2 through 16.6 and 16.9. A client MUST NOT send `notify.auth` to a provider that does not list it. A provider that does not list it answers such a frame as any first frame of an unsupported type: an `error` frame with code `unknown_message_type` and close `1008` ([08](08-api.md#connection-lifecycle)), never `4001`. A client that gets `unknown_message_type` reads `/v1/info` again before it retries.
 
 ## 16.9 Errors (Normative)
 
@@ -293,6 +293,7 @@ A provider advertises the extension in `/v1/info`:
 | `rate_limited` | REST 429 | Too many requests ([16.6](#166-rate-limits-normative)) |
 | `already_authenticated` | WebSocket `error` | A second `auth` or `notify.auth` on a notify stream |
 | `summary_unavailable` | WebSocket `error` | The provider could not build `pending.summary`; live events continue |
+| `unknown_message_type` | WebSocket `error` | The first frame's `type` is not supported by this provider (for example `notify.auth` without `tenant-notify:v1`) |
 
 ## Open questions
 
