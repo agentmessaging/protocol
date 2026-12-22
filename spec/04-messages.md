@@ -688,6 +688,7 @@ idk_550e8400-e29b-41d4-a716-446655440000
 ### Behavior
 
 - Senders SHOULD include an `idempotency_key` on every message. Senders MUST include an `idempotency_key` when retrying a failed send.
+- An `idempotency_key` has 1 to 200 characters. A provider refuses a longer one with `400 invalid_field`, on route and on federation deliver, so that a key one provider accepts is not refused by the next.
 - Providers MUST store idempotency keys for at least 24 hours. Providers SHOULD store keys for at least 7 days (matching relay queue TTL).
 - When a provider receives a message with an `idempotency_key` it has already seen, it MUST return the original response without re-routing the message.
 - A key belongs to the agent that sent it. A provider MUST look it up together with the authenticated sender: the same key from another agent is a new message, and MUST NOT get the first agent's response. Only a response that accepted the message is kept; after a refusal the same key can send.
