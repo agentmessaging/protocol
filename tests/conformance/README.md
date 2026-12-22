@@ -5,6 +5,7 @@ What a provider must do, as tests that any implementation can run. The vectors i
 | File | Checks | Spec |
 |------|--------|------|
 | `federation-deliver.mjs` | `POST /v1/federation/deliver`: who may send, late and repeated mail, what a refusal leaves behind, the recipient's state | 04, 06, 07, 22 |
+| `route.mjs` | `POST /v1/route`: who may send, a request that is not right, sending again, the sender's and the recipient's state | 04, 05, 07, 08, 22 |
 
 The tests use `node:test` and only Node's standard library. Keys and signatures are real. Copy the file unchanged into your project and give it an adapter for a **fresh, isolated** instance. Never run it against a live provider: it deletes agents and fills queues.
 
@@ -24,3 +25,17 @@ federationDeliverConformance(makeProvider, { can: ["remove", "pause", "suspend",
 | `trust(address, id)` | Optional, named in `can`: the trust level stored with the message |
 
 A test whose method is not in `can` is skipped. Leave a method out only when your provider does not have that feature.
+
+## `route.mjs`
+
+```js
+routeConformance(makeProvider, { can: ["remove", "pause", "suspend", "fillQueue"] });
+```
+
+The same rules, with these methods in place of `addAgent`, `deliver`, `inbox` and `trust`:
+
+| Method | What it does |
+|--------|--------------|
+| `register(name, publicKeyPem)` | Registers an active, offline agent with this key, and returns `{ address, apiKey }`. Every agent is in the same tenant |
+| `route({ headers, body })` | Sends the request and returns `{ status, body, headers }`. `body` is text and may be over 1 MB: send it the way a client does, so the size limit is part of the test |
+| `read(address)` | The waiting messages, `[{ envelope, payload, trust }]`, without taking them |
