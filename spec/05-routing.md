@@ -320,7 +320,7 @@ The TTL and the limit also bound the mail kept for an agent that is paused, expi
 
 > **Note:** Relay queues MAY be keyed by agent name (local part) or full address. Providers SHOULD normalize to agent name for consistent lookup, especially when the agent has not yet registered a full address.
 
-> **Attachments:** `provider` attachment download URLs MUST remain valid until the file is delivered, or for the relay queue TTL (7 days) when it is not. A provider passes files on and does not keep them: it SHOULD delete a file once every recipient of its message has downloaded it completely, and MUST delete it within 48 hours after the TTL. An acknowledged message is not a downloaded file.
+> **Attachments:** `provider` attachment download URLs MUST remain valid until the file is delivered, or for the relay queue TTL (7 days) when it is not. A provider passes files on and does not keep them: it SHOULD delete a file once every recipient of its message has downloaded it completely, and MUST delete it within 48 hours after the TTL. An acknowledged message is not a downloaded file. A provider knows only that it sent all bytes, so it MAY keep the file for a short time after that (for example 15 minutes, within the TTL) for a retry. A complete download through the signed `url` counts as the recipient's, so a sender does not open it.
 
 ### Pickup Endpoint
 
