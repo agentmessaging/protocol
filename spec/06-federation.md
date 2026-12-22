@@ -261,6 +261,27 @@ An address whose agent was deleted, also during its 30-day hold, gets the same `
 
 A receiving provider that supports end-to-end encryption may also answer `encryption_required`, `encryption_key_invalid` or `recipient_not_internal` ([14 - End-to-End Encryption](14-end-to-end-encryption.md#1497-refusal-codes), Draft). The sender's provider returns the code to the sender.
 
+### Retried Deliver Requests (Normative)
+
+A sending provider that keeps a message after a temporary answer (a network error or timeout, `429`, or a `5xx`) sends it again later, until its lifetime ends: `min(envelope.expires_at, envelope.timestamp + 7 days)`.
+
+**The sending provider:**
+
+1. Sends the same `envelope`, `payload` and `sender_public_key`. Only `X-AMP-Timestamp` and `X-AMP-Signature` are new in each attempt.
+2. MUST check the sender again before each attempt. It MUST NOT forward a message signed with a key that the agent has replaced or that is revoked ([07](07-security.md#key-revocation)): the message ends as `failed` with `key_revoked`. It MUST NOT forward for an agent or tenant that was deleted: `failed` with `delivery_failed`.
+3. Remembers when the outcome of an attempt is unknown: the request may have arrived, and no clear answer came back (for example a timeout after sending, or a `502` or `504` from something in front of the receiver).
+
+**The receiving provider:**
+
+4. Checks freshness with `X-AMP-Timestamp`, which the provider signature covers. It MUST refuse a value more than 5 minutes old or more than 60 seconds in the future, with `400 timestamp_expired`.
+5. MUST NOT refuse a message only because `envelope.timestamp` is more than 5 minutes old. After the message's lifetime it MUST refuse it with `400 message_expired`.
+6. MUST remember the id of each message it accepted, per recipient, at least until the message's lifetime ends ([07](07-security.md#replay-protection)). This is what stops a replay, because item 5 accepts an older envelope.
+7. Answers `409 duplicate_message` only when it has already **accepted** this id for this recipient. A message that it refused, or could not store, is not accepted: it MUST NOT remember that id, so that a retry can succeed.
+
+**What `duplicate_message` means to the sending provider.** After an earlier attempt with an unknown outcome (item 3), it means that the receiver has the message: the status becomes `delivered` with basis `federated` ([21.2](21-message-status.md#212-delivery-basis-normative)). Otherwise it is a final refusal, reported as `failed` with `duplicate_message`. The answer says nothing about whether the recipient has taken the message.
+
+[21.7](21-message-status.md#217-privacy-normative) says when the sender sees the outcome of a later attempt.
+
 ## Attachment Federation
 
 When forwarding messages with attachments across providers, special handling is required to ensure recipients can download files.
