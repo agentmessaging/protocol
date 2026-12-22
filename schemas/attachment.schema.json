@@ -71,7 +71,7 @@
         },
         "scan_status": {
           "type": "string",
-          "description": "Security scan result. In routed message payloads, only 'clean' or 'suspicious' are valid. 'pending' is valid only in upload API responses before routing. Providers must not route messages with 'rejected' attachments.",
+          "description": "Security scan result. In routed message payloads, only 'clean' (a malware scan found nothing), 'basic_clean' (no malware scan) or 'suspicious' are valid. 'pending' is valid only in upload API responses before routing. Providers must not route messages with 'rejected' attachments.",
           "enum": ["pending", "clean", "basic_clean", "suspicious", "rejected"]
         },
         "uploaded_at": {

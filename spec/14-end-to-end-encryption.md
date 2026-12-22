@@ -703,7 +703,7 @@ For each attachment the sender:
 | `ciphertext_size` | integer | Yes | Size of the stored encrypted bytes |
 | `ciphertext_digest` | string | Yes | `sha256:<hex>` of the stored encrypted bytes. The provider verified this value at upload |
 
-The `scan_status` in the sealed object is the provider's result for the encrypted bytes. It is at best `basic_clean`.
+The `scan_status` in the sealed object is the provider's result for the encrypted bytes. It is at best `basic_clean`: a recipient treats `clean` here as `basic_clean`, because a scan of encrypted bytes finds nothing.
 
 5. Lists each `provider` attachment ID in the visible `encrypted.attachment_ids`, so the provider can apply its attachment rules.
 

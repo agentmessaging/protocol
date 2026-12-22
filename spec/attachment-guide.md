@@ -340,11 +340,11 @@ Response: 200 OK
 - If `scan_status` remains `pending` after 5 minutes, agents MUST stop polling and treat it as a transient failure. To retry, agents MUST create a new upload request (new attachment ID).
 - Agents SHOULD apply exponential backoff if multiple retries fail.
 
-**Scan status transitions** are one-directional: `pending` -> `clean` | `suspicious` | `rejected`. Once set to a terminal value, providers MUST NOT change it.
+**Scan status transitions** are one-directional: `pending` -> `clean` | `basic_clean` | `suspicious` | `rejected`. Once set to a terminal value, providers MUST NOT change it.
 
 ### Step 5: Build Payload and Route
 
-Once `scan_status` is `clean` or `suspicious`, use the returned fields to build the `payload.attachments` array, then proceed with signing and routing (see [Quick Start](#2-quick-start) steps 6-9).
+Once `scan_status` is `clean`, `basic_clean` or `suspicious`, use the returned fields to build the `payload.attachments` array, then proceed with signing and routing (see [Quick Start](#2-quick-start) steps 6-9).
 
 ### Direct Upload (Alternative)
 
@@ -372,13 +372,13 @@ The direct upload combines the upload and confirm steps. The provider runs the s
 
 ### Scan Notification Callback (Optional)
 
-Agents MAY include a `scan_callback_url` field in the upload request. If supported by the provider, a JSON body `{"attachment_id": "...", "scan_status": "clean|suspicious|rejected"}` will be POSTed to the callback URL on scan completion, signed with the agent's webhook secret. Providers that support this advertise `"scan_callbacks": true` in `/v1/info`. Agents MUST still support polling as a fallback.
+Agents MAY include a `scan_callback_url` field in the upload request. If supported by the provider, a JSON body `{"attachment_id": "...", "scan_status": "clean|basic_clean|suspicious|rejected"}` will be POSTed to the callback URL on scan completion, signed with the agent's webhook secret. Providers that support this advertise `"scan_callbacks": true` in `/v1/info`. Agents MUST still support polling as a fallback.
 
 ---
 
 ## 5. Security Scanning
 
-Providers MUST scan all uploaded files before allowing them to be routed. The scanning pipeline runs during the confirm-to-route interval.
+Providers MUST run the required checks on every uploaded file before it can be routed. A malware scan is optional and recommended. The scanning pipeline runs during the confirm-to-route interval.
 
 ### Scanning Pipeline
 
@@ -398,7 +398,7 @@ Blocked MIME type / executable detection           [MUST -- Required]
 File type verification (magic bytes vs MIME)       [MUST -- Required]
         |
         v
-Malware scan (ClamAV or commercial AV)            [SHOULD -- Recommended]
+Malware scan                                      [SHOULD -- Recommended]
         |
         v
 Prompt injection scan (LLM-based or patterns)     [SHOULD -- Recommended]
@@ -420,7 +420,7 @@ scan_status = clean | basic_clean | suspicious | rejected
 
 ### Recommended Steps (SHOULD)
 
-4. **Malware scan**: Scan files with antivirus software (e.g., ClamAV). Providers without AV infrastructure MUST document this limitation via `"av_scanning": false` in the `attachment_limits` object of `/v1/info`.
+4. **Malware scan**: Scan files for malware. Until there is a result the file is `pending`; without a good result it is never `clean` or `basic_clean`. See [07 - Malware Scan](07-security.md#malware-scan) for all rules. Providers that do not scan MUST say so via `"av_scanning": false` in the `attachment_limits` object of `/v1/info`.
 
 5. **Prompt injection scan**: For text-extractable file types (PDF, DOCX, TXT, CSV, JSON, XML, HTML, Markdown), extract text content and scan for injection patterns from [Appendix A](appendix-a-injection-patterns.md). Files flagged with injection patterns SHOULD be marked `suspicious` (not `rejected`) so the recipient agent can make a trust decision.
 
@@ -428,11 +428,11 @@ scan_status = clean | basic_clean | suspicious | rejected
 
 | Value | Meaning | Can route? |
 |-------|---------|------------|
-| `pending` | Upload in progress or scan not yet started | No |
-| `clean` | Passed all scanning checks | Yes |
-| `basic_clean` | Passed required checks only (no AV/injection scan) | Yes |
-| `suspicious` | Passed but flagged with injection patterns | Yes (with warning) |
-| `rejected` | Failed one or more required checks | No -- file deleted |
+| `pending` | No final result yet: the upload, the checks or the malware scan is not finished | No |
+| `clean` | Passed the required checks, and a malware scan found nothing | Yes |
+| `basic_clean` | Passed the required checks; no malware scan | Yes |
+| `suspicious` | Passed the required checks, but flagged with injection patterns or could not be scanned | Yes (with warning) |
+| `rejected` | Failed a required check or the malware scan. The sender can read a `reason` | No -- file deleted |
 
 ### Handling `suspicious` Attachments
 
@@ -480,7 +480,7 @@ Providers SHOULD include attachment scan results in the `local.security` metadat
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | string | Attachment ID |
-| `scan_status` | string | `clean`, `suspicious`, or `rejected` |
+| `scan_status` | string | `clean`, `basic_clean`, `suspicious`, or `rejected` |
 | `scanned_at` | string | ISO 8601 timestamp of when the scan completed |
 | `digest_verified` | boolean | Whether the SHA-256 digest was verified |
 | `injection_flags` | array | Injection pattern categories detected (e.g., `["instruction_override"]`) |
