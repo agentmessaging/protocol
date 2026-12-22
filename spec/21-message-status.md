@@ -88,7 +88,7 @@ For a detection hold the status answer MUST NOT reveal any detection detail ([07
 | Event | Status | `error` |
 |-------|--------|---------|
 | The recipient's relay queue is full ([05](05-routing.md#queue-characteristics), 1000 per agent) when a copy accepted earlier has to be queued (for example after the webhook retries of 05). A queue that is already full at route time is a route refusal: `503 recipient_queue_full` with `Retry-After` ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active), [08](08-api.md#error-codes)), and no status record is made | `failed` | `recipient_queue_full` |
-| The recipient is deregistered or deleted, or its tenant is deleted, while the copy waits ([03](03-registration.md#deregistration)) | `failed` | `recipient_not_found` |
+| The recipient is deleted permanently, or its tenant is deleted, while the copy waits. During the 30 days in which a deleted recipient can be restored the state does not change ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)) | `failed` | `recipient_not_found` |
 | The recipient is paused, suspended or expired ([22.2.1](22-agent-lifecycle.md#2221-agent-states)), or its workspace is turned off ([22.2.2](22-agent-lifecycle.md#2222-workspace-states)), while the copy waits, or the message was sent to such a recipient that accepts and queues it (all but suspended) ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)) | stays `queued` (the copy is held, not pushed); then `delivered` or `expired` | - |
 | An administrator of the provider or of the recipient's tenant removes the copy (other than a copy kept aside under 19.3.7, below) | `failed` | `message_removed` |
 | The provider stops trying to deliver or forward before `expires_at` | `failed` | `delivery_failed` |
@@ -244,7 +244,7 @@ These rules apply in the same way to any interface through which the provider sh
 - It SHOULD keep it for at least 30 days.
 - For a record that its sender sees in the held view ([21.7](#217-privacy-normative)), the provider MUST time the removal from `expires_at` or from `sent_at`, never from when the status really changed. Otherwise the moment the answer turns `unknown` would show the real ack or pickup time, late but exact.
 - It MUST NOT keep it longer than it keeps the message metadata for other purposes (for example an activity log). It SHOULD state its retention in its documentation.
-- When the sending agent is deregistered or deleted, the provider MUST delete its records ([21.6](#216-who-may-ask-normative)).
+- When the sending agent is deleted permanently, or its 30 days for a restore are over ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)), the provider MUST delete its records ([21.6](#216-who-may-ask-normative)).
 
 ## 21.9 Rate Limits (Normative)
 
@@ -254,7 +254,7 @@ A provider MUST rate limit the status call per agent. Example (informative): 60/
 
 - **Stolen agent API key.** The thief can read the status of the agent's own sent messages, if it knows or guesses their ids: recipients and times, no content. The per-agent rate limit and the random part of the id limit guessing. Revoking or rotating the key ends it.
 - **Stolen key of another kind.** A notify, platform, User, administrator, mesh or person credential, or a registration code, reads nothing here and cannot set the opt-in of 21.7 ([21.6](#216-who-may-ask-normative)).
-- **Reused `agent_id`.** A new registrant that sends a deregistered agent's `agent_id` reads nothing: records are bound to the provider's own record id and deleted at deregistration ([21.6](#216-who-may-ask-normative), [21.8](#218-retention-normative)).
+- **Reused `agent_id`.** A new registrant that sends a deregistered agent's `agent_id` reads nothing: records are bound to the provider's own record id and deleted with that agent ([21.6](#216-who-may-ask-normative), [21.8](#218-retention-normative)).
 - **Presence across tenants.** Polling shows no fetch, ack or connect time of a recipient in another tenant: the held view changes only at the hand-over, a reviewer's decision and an `expires_at` at least 24 hours after sending. The residual signals (long-TTL probes, webhook retries and route responses of 05) are listed in [21.7](#217-privacy-normative).
 - **Prompt-injected agent.** The answer has only codes, ids and times from this provider, never remote text, `reason_text` or content, so it carries little to inject. It cannot change the opt-in of 21.7. An injected agent can at most ask about its own messages.
 - **Several API nodes.** Atomic transitions ([21.1](#211-status-values-normative)) keep one final status, even when an ack and the expiry race.

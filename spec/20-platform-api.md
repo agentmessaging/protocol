@@ -341,9 +341,9 @@ Response: 200 OK
 
 ### 20.5.4 Delete
 
-`DELETE /v1/platform/tenants/{tenant}/agents/{name}` deletes a platform agent: `200 {deleted: true, agent_id, address}`.
+`DELETE /v1/platform/tenants/{tenant}/agents/{name}` deletes a platform agent: `200 {deleted: true, agent_id, address, restorable_until}`. `POST /v1/platform/tenants/{tenant}/agents/{name}/restore` restores it within 30 days: `200` with the agent object. `?permanent=true` on the delete works as in [08](08-api.md#delete-an-agent).
 
-- Deletion follows 03 [Deregistration](03-registration.md#deregistration) and [22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold): the relay queue, contacts, blocks and allowlists are deleted, and the address MUST be held for 30 days. During the hold a create with that name gets `409 name_taken`.
+- Deletion follows 03 [Deregistration](03-registration.md#deregistration) and [22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold): the agent with its mail, contacts, blocks and allowlists is kept, and its address held, for 30 days. During the hold a create with that name gets `409 name_taken`; a platform that wants the agent back restores it.
 - The provider MUST stop accepting the agent's API keys and close its open WebSockets on every node within 60 seconds.
 - An unknown name gets `404 not_found`. A client that gets `404` after a delete it sent treats it as done. A hand-made agent gets `403 forbidden`.
 
