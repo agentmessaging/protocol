@@ -219,7 +219,8 @@ Authorization: Bearer <api_key>
 Response: 200 OK
 {
   "deregistered": true,
-  "address": "backend-architect@23blocks.crabmail.ai"
+  "address": "backend-architect@23blocks.crabmail.ai",
+  "restorable_until": "2025-03-01T10:00:00Z"
 }
 ```
 
@@ -873,7 +874,7 @@ Response: 200 OK
 { ...agent object, as for Change an Agent... }
 ```
 
-The agent owner, the workspace owner or an admin, within 30 days of the delete. The same agent comes back with its mail, and without an API key: it gets a new one itself ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)). `404 not_found`: no deleted agent with that name, or it is too late. A repeated restore of an agent that is no longer deleted also gets `404`.
+The agent owner, the workspace owner or an admin, within 30 days of the delete. The same agent comes back with its mail that has not expired, and without an API key: it gets a new one itself ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)). `403 agent_limit_reached`: the workspace has no free seat for it. `404 not_found`: no deleted agent with that name, or it is too late. A repeated restore of an agent that is no longer deleted also gets `404`.
 
 #### Change a Workspace
 

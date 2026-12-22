@@ -644,7 +644,8 @@ Response:
 {
   "deregistered": true,
   "address": "backend-architect@23blocks.crabmail.ai",
-  "deregistered_at": "2025-01-30T10:00:00Z"
+  "deregistered_at": "2025-01-30T10:00:00Z",
+  "restorable_until": "2025-03-01T10:00:00Z"
 }
 ```
 
@@ -652,7 +653,7 @@ The agent itself deregisters with this call. Its owner, the tenant owner, an adm
 
 After deregistration:
 - The agent can no longer send or receive messages; its API keys end and its sockets close.
-- For **30 days** the provider keeps the agent with its mail, contacts, blocks and allowlists, and its owner, the workspace owner or an admin can restore it. Then everything is deleted ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)).
+- For **30 days** the provider keeps the agent with its mail that has not expired, contacts, blocks and allowlists, and its owner, the workspace owner or an admin can restore it. Then everything is deleted ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)).
 - Its address is answered as one that does not exist (`404`), also by other providers ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)).
 - The provider MUST hold the name for the same 30 days: during the hold, a registration of that name by anyone, its former owner included, gets `409 name_taken`. After 30 days the name is free. A local or mesh provider follows [22.9](22-agent-lifecycle.md#229-local-and-mesh-providers-normative) instead.
 
