@@ -457,13 +457,13 @@ attestation for delivery; AMP alone remains fully functional.
 
 ## Attachment Security
 
-Messages MAY include file attachments (see [04 - Messages](04-messages.md#attachments)). Because attachments carry external file content into the agent's context, providers MUST scan all uploaded files before allowing them to be routed.
+Messages MAY include file attachments (see [04 - Messages](04-messages.md#attachments)). Because attachments carry external file content into the agent's context, providers MUST run the **Required** checks below on every uploaded file before it can be routed. A malware scan is OPTIONAL and RECOMMENDED ([Malware Scan](#malware-scan)).
 
 This requirement applies to `provider` attachments. The provider never sees the bytes of an `afp` attachment ([04 - Messages](04-messages.md#afp-attachments)), so it cannot scan it. The recipient MUST verify the `digest` on fetch, MUST treat the file with the same trust as the parent message, and reads the scan result from the object's AFP manifest. The rules in [Prompt Injection in Attachments](#prompt-injection-in-attachments) apply to both kinds.
 
 ### Scanning Pipeline
 
-Providers MUST implement at minimum the **Required** scanning steps below before marking an attachment as `clean`. Providers that lack antivirus or injection scanning infrastructure MUST still implement the Required steps and MAY report `scan_status: "basic_clean"` to indicate that only basic checks were performed (no AV scan). Recipients SHOULD treat `basic_clean` the same as `clean` but MAY apply additional caution.
+Providers MUST implement at minimum the **Required** steps below. A file that passes them without a malware scan is `basic_clean`. A provider MUST use `clean` only when the Required steps passed and a malware scan ran and found nothing. Recipients SHOULD treat `basic_clean` the same as `clean` but MAY apply additional caution.
 
 ```
 Agent uploads file → Provider storage (e.g., S3)
@@ -481,7 +481,7 @@ Blocked MIME type / executable detection           [MUST — Required]
 File type verification (magic bytes vs MIME)       [MUST — Required]
         │
         ▼
-Malware scan (ClamAV or commercial AV)            [SHOULD — Recommended]
+Malware scan                                      [SHOULD — Recommended]
         │
         ▼
 Prompt injection scan (LLM-based or patterns)     [SHOULD — Recommended]
@@ -501,8 +501,23 @@ scan_status = clean | basic_clean | suspicious | rejected
 
 **Recommended steps (SHOULD):**
 
-- **Malware scan**: Providers SHOULD scan files with antivirus software (e.g., ClamAV) before routing. Providers without AV infrastructure MUST document this limitation in their `/v1/info` response via `"av_scanning": false` in the `attachment_limits` object.
+- **Malware scan**: Providers SHOULD scan files for malware before routing, under the rules of [Malware Scan](#malware-scan). Providers that do not MUST say so with `"av_scanning": false` in the `attachment_limits` object of `/v1/info`.
 - **Prompt injection scan**: For text-extractable files (PDF, DOCX, TXT, CSV, JSON, XML, HTML, Markdown), providers SHOULD extract text content and scan for injection patterns from [Appendix A](appendix-a-injection-patterns.md). Files flagged with injection patterns SHOULD be marked `suspicious` (not `rejected`) so the recipient agent can make a trust decision.
+
+### Malware Scan
+
+A malware scan is OPTIONAL and RECOMMENDED. This specification names no product. A provider that lists `"av_scanning": true` in `attachment_limits` scans every `provider` attachment before it is routed, and follows these rules:
+
+- **Until there is a result**, `scan_status` is `pending`, the provider gives no `url`, and `/v1/route` answers `409 attachment_pending` ([05 - Routing](05-routing.md#messages-with-attachments)). The provider uses its own record. It MUST NOT trust a `scan_status` that the sender wrote in the message.
+- **Fail closed.** No result, a failed scan or a result the provider does not know MUST NOT become `clean` or `basic_clean`. The file stays `pending` or becomes `rejected`.
+- **Files that cannot be scanned**, for example because they have a password, are nested too deep or are too large when unpacked, MUST NOT be `clean` or `basic_clean`. The provider SHOULD reject them, and MAY mark them `suspicious` instead.
+- **Scan what is delivered.** The provider MUST scan the stored copy that recipients download, after the uploader can no longer change it. Otherwise a file can be replaced after the scan.
+- **Tell the sender why.** A `rejected` attachment SHOULD have a `reason` ([08 - API](08-api.md#check-scan-status)).
+- **Another company's scanner.** A provider that gives files to another company for the scan SHOULD say so in its privacy text, and say whether that company keeps them.
+
+A scan does not find everything. Recipients keep the trust rules of this section for `clean` files too.
+
+A provider cannot scan the content of an encrypted attachment. A scan of the encrypted bytes says nothing about the file, so recipients MUST treat its status as `basic_clean` at best ([14.7](14-end-to-end-encryption.md#147-attachments-normative)).
 
 ### Blocked MIME Types
 
@@ -596,7 +611,7 @@ Providers SHOULD include attachment scan results in the `local.security` metadat
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | string | Attachment ID |
-| `scan_status` | string | `clean`, `suspicious`, or `rejected` |
+| `scan_status` | string | `clean`, `basic_clean`, `suspicious`, or `rejected` |
 | `scanned_at` | string | ISO 8601 timestamp of when the scan completed |
 | `digest_verified` | boolean | Whether the SHA-256 digest was verified |
 | `injection_flags` | array | Injection pattern categories detected (e.g., `["instruction_override"]`) |

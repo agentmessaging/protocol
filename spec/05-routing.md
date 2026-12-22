@@ -442,7 +442,7 @@ async def deliver_local(message, recipient):
 
 When routing a message that contains `provider` attachments (an attachment with no `storage` field is a `provider` attachment), the provider MUST perform the following checks before delivery. For `afp` attachments ([04 - Messages](04-messages.md#afp-attachments)) the provider only validates the object's shape (required fields, `digest` format, `ref` syntax) and does not fetch or scan the file; checks 1 to 5 do not apply to them:
 
-1. Verify that all attachments have a `scan_status` of `clean` or `suspicious` (not `pending` or `rejected`).
+1. Verify that all attachments have a `scan_status` of `clean`, `basic_clean` or `suspicious` (not `pending` or `rejected`) in the provider's own record. The value in the message is the sender's claim and does not count.
 2. Verify that all attachment IDs belong to the authenticated sender.
 3. If any attachment has `scan_status: pending`, return `409 Conflict` with error code `attachment_pending`.
 4. If any attachment has `scan_status: rejected`, return `422 Unprocessable Entity` with error code `attachment_rejected`.

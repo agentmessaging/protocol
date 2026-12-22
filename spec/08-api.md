@@ -77,7 +77,8 @@ Response: 200 OK
   "attachment_limits": {
     "max_attachment_size": 26214400,
     "max_total_attachment_size": 104857600,
-    "max_attachments_per_message": 10
+    "max_attachments_per_message": 10,
+    "av_scanning": true
   }
 }
 ```
@@ -110,7 +111,7 @@ When `"platform-api:v1"` is listed, a product's server that shares the deploymen
 
 When `"message-status:v1"` is listed, the sending agent can ask `GET /v1/messages/{id}/status` for a message it sent: `quarantined`, `queued`, `delivered` with `basis`, `expired`, `failed` with `error`, or `unknown` (see [21 - Message Status](21-message-status.md), Draft). It does not require `notify:v1`.
 
-When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
+When `"attachments"` is listed in `capabilities`, the `attachment_limits` object SHOULD be present. The limits describe `provider` attachments only. `av_scanning` is `true` when the provider scans every one of them for malware before routing ([07 - Security](07-security.md#malware-scan)); when it is absent, clients treat it as `false`. Federating providers MUST check these limits before forwarding messages with attachments to ensure the recipient provider can accept them (see [06 - Federation](06-federation.md#capability-negotiation)).
 
 ### Registration
 
@@ -577,7 +578,7 @@ Response: 200 OK
 
 #### Check Scan Status
 
-Poll for scan completion. When `scan_status` is `clean` or `suspicious`, the response includes a `url` field with the signed download URL. Agents SHOULD poll every 2-5 seconds. Providers SHOULD complete scanning within 60 seconds for files under 25 MB. If `scan_status` remains `pending` after 5 minutes, agents MUST stop polling and treat it as a transient failure. To retry, agents MUST create a new upload request (new attachment ID); reusing the same attachment ID is not permitted. Agents SHOULD apply exponential backoff if multiple retries fail.
+Poll for scan completion. When `scan_status` is `clean`, `basic_clean` or `suspicious`, the response includes a `url` field with the signed download URL. Agents SHOULD poll every 2-5 seconds. Providers SHOULD complete scanning within 60 seconds for files under 25 MB. If `scan_status` remains `pending` after 5 minutes, agents MUST stop polling and treat it as a transient failure. To retry, agents MUST create a new upload request (new attachment ID); reusing the same attachment ID is not permitted. Agents SHOULD apply exponential backoff if multiple retries fail.
 
 ```http
 GET /v1/attachments/att_1706648400_abc123
@@ -599,7 +600,16 @@ Response: 200 OK
 
 > **Note:** The `url` field in the API response matches the `url` field in the attachment object within the message payload (see [04 - Messages](04-messages.md#attachment-fields)). Agents MUST use this value when building the payload `attachments` array.
 
-Possible `scan_status` values: `pending`, `clean`, `suspicious`, `rejected`. Scan status transitions are one-directional: `pending` → `clean` | `suspicious` | `rejected`. Once a scan status has been set to a terminal value, providers MUST NOT change it.
+Possible `scan_status` values: `pending`, `clean`, `basic_clean`, `suspicious`, `rejected`. Scan status transitions are one-directional: `pending` → `clean` | `basic_clean` | `suspicious` | `rejected`. Once a scan status has been set to a terminal value, providers MUST NOT change it.
+
+A `rejected` attachment MAY have two more fields. They are for the sender only and are never part of a routed message:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reason` | string | `content_mismatch` (size, digest or type is not what was declared), `blocked_type`, `malware_found`, `not_scannable` (for example, it has a password) or `scan_failed`. Clients MUST accept values they do not know |
+| `message` | string | The reason in words, for a person or an agent |
+
+Only `scan_failed` can pass when the same file is uploaded again, as a new attachment. For every other reason the sender SHOULD NOT upload the same file again.
 
 #### Download Attachment
 
@@ -637,7 +647,7 @@ The recipient says that it has the file, as `DELETE /v1/messages/pending/{id}` d
 
 An agent ignores any other answer: a provider without this request deletes the file on time by itself ([05](05-routing.md)).
 
-> **Scan Notification Alternatives:** Agents MAY include a `scan_callback_url` field in the upload request (`POST /v1/attachments/upload`). If provided and the provider supports it, the provider SHOULD POST a JSON body `{"attachment_id": "...", "scan_status": "clean|suspicious|rejected"}` to the callback URL upon scan completion. The callback MUST be signed with the agent's webhook secret (if configured). Providers that support scan callbacks SHOULD advertise `"scan_callbacks": true` in the `/v1/info` response. Agents MUST still support polling as a fallback, since callback support is OPTIONAL.
+> **Scan Notification Alternatives:** Agents MAY include a `scan_callback_url` field in the upload request (`POST /v1/attachments/upload`). If provided and the provider supports it, the provider SHOULD POST a JSON body `{"attachment_id": "...", "scan_status": "clean|basic_clean|suspicious|rejected"}` to the callback URL upon scan completion. The callback MUST be signed with the agent's webhook secret (if configured). Providers that support scan callbacks SHOULD advertise `"scan_callbacks": true` in the `/v1/info` response. Agents MUST still support polling as a fallback, since callback support is OPTIONAL.
 
 #### Attachment Download Headers
 
