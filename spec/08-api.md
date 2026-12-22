@@ -856,10 +856,24 @@ DELETE /v1/tenants/{tenant}/agents/{name}
 Authorization: Bearer <person credential>
 
 Response: 200 OK
-{"deleted": true, "agent_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "address": "backend-architect@acme.amp.example.com"}
+{"deleted": true, "agent_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "address": "backend-architect@acme.amp.example.com", "restorable_until": "2027-01-21T10:00:00Z"}
 ```
 
-The agent owner, the workspace owner or an admin. Effects: [22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold). A client that gets `404` after a delete it sent treats it as done.
+The agent owner, the workspace owner or an admin. Effects: [22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold). The agent can be restored until `restorable_until`, 30 days after the delete. A client that gets `404` after a delete it sent treats it as done.
+
+`?permanent=true` deletes the agent and its mail at once, also when it is already deleted; it cannot be undone, and `restorable_until` is then `null`. Any other value of `permanent` gets `400 invalid_field`.
+
+#### Restore an Agent
+
+```http
+POST /v1/tenants/{tenant}/agents/{name}/restore
+Authorization: Bearer <person credential>
+
+Response: 200 OK
+{ ...agent object, as for Change an Agent... }
+```
+
+The agent owner, the workspace owner or an admin, within 30 days of the delete. The same agent comes back with its mail, and without an API key: it gets a new one itself ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)). `404 not_found`: no deleted agent with that name, or it is too late. A repeated restore of an agent that is no longer deleted also gets `404`.
 
 #### Change a Workspace
 

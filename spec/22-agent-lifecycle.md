@@ -54,7 +54,7 @@ Rules:
 | `paused` | A pause ([22.5.3](#2253-pause-suspend-expire)) | A resume |
 | `suspended` | The provider ([07](07-security.md#agent-suspension)) | The provider only (an unsuspend, or the suspension's own `expires_at`) |
 | `expired` | Its end date (`expires_at`) passes | A renewal ([22.5.3](#2253-pause-suspend-expire)) |
-| `deleted` | A delete ([22.5.5](#2255-delete-and-name-hold)) | Never. The name is **held** for 30 days, then free ([22.9](#229-local-and-mesh-providers-normative) for local and mesh providers) |
+| `deleted` | A delete ([22.5.5](#2255-delete-and-name-hold)) | A restore within 30 days, during which the name is **held**; then never, and the name is free ([22.9](#229-local-and-mesh-providers-normative) for local and mesh providers) |
 
 **One name.** This specification calls the owner-side stop **paused**. Sections [15](15-claim-key.md#156-errors-normative) and [20](20-platform-api.md#2056-agent-status) call the same state **disabled**: the wire values stay as they are (`status: "disabled"`, `disabled_by`, the field `disabled`, the code `agent_disabled`, WebSocket close reason `agent_disabled`). "Disabled" in any section means paused.
 
@@ -66,7 +66,7 @@ What each state allows:
 |---|---|---|---|---|---|
 | Send | Yes | No: `403 agent_disabled` | No: `403 agent_suspended` | No: `403 agent_expired` | No: its API keys are gone (`401 unauthorized`) |
 | New mail to it | Delivered | Accepted and queued, answered as for an active agent that is offline ([22.5.4](#2254-mail-while-an-agent-is-not-active)) | Refused: `403 recipient_suspended` | Accepted and queued, as for `paused` | Not found: `404 recipient_not_found` |
-| Mail already queued | Delivered | Kept, delivered after it is back | Kept, delivered after it is back | Kept, delivered after it is back | Deleted |
+| Mail already queued | Delivered | Kept, delivered after it is back | Kept, delivered after it is back | Kept, delivered after it is back | Kept for 30 days, delivered after a restore; then deleted |
 | Its WebSocket | Open | Closed, code `4003`, reason `agent_disabled` | Closed, `4003`, `agent_suspended` | Closed, `4003`, `agent_expired` | Closed |
 | Delete itself, rotate its API key or keypair, revoke its API key | Yes | Yes | Yes | Yes | - |
 | Read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)) | Yes | MAY | MAY | MAY | - |
@@ -118,7 +118,7 @@ D1.
 
 When the owner deletes a workspace, the provider MUST:
 
-1. delete each of its agents as [22.5.5](#2255-delete-and-name-hold) says (API keys end, sockets close, mail deleted, names held);
+1. delete each of its agents **permanently**, as [22.5.5](#2255-delete-and-name-hold) says (API keys end, sockets close, mail deleted, names held; no restore);
 2. end every role in it, every notify key ([16.2.3](16-tenant-notify.md#1623-endpoints)), every unused registration code ([18.5.1](18-registration-codes.md#1851-processing) step 5), every User Key issued for it ([22.6](#226-credentials-normative)) and its settings ([19](19-inbound-policy.md));
 3. hold the workspace name for **30 days**: during the hold no one, its former owner included, can create a workspace with that name; after the hold it is free;
 4. make all of this effective on every node within 60 seconds.
@@ -167,6 +167,7 @@ Moving ownership on removal does **not** make those agents members of the worksp
 | Set or change the end date | **The agent owner** only (D3); for an agent with no owner, the workspace owner ([22.5.2](#2252-owner-and-assignee)). A renewal after expiry: the row below | The date is in the future, or `null` | `expires_at` set | `403 forbidden`; `400 invalid_field` |
 | Renew after expiry | A renewal is a resume (D3): the agent owner, the workspace owner, an admin | The agent owner (and the workspace owner for an agent with no owner) may set any later date or `null`; a workspace owner or admin who is not the agent owner renews by setting `null` **(derived from D3)** | The expiry ends; the agent is `active` if no other state holds | `403 forbidden`; `400 invalid_field` (a date from someone who may only set `null`) |
 | Delete | The agent itself; the agent owner; the workspace owner; an admin; a platform for its own agents ([20.5.4](20-platform-api.md#2054-delete)). **Never another agent** (D5) | - | [22.5.5](#2255-delete-and-name-hold) | `403 forbidden` |
+| Restore a deleted agent; delete it permanently | The agent owner; the workspace owner; an admin; a platform for its own agents. **Never the agent itself or another agent** | Restore: deleted less than 30 days ago. Both: workspace `active` | [22.5.5](#2255-delete-and-name-hold) | `403 forbidden`; `404 not_found` (no deleted agent with that name, or the 30 days are over) |
 | Re-pair (lost private key) | **The agent owner**, through device approval ([17.12](17-device-approval.md#1712-re-pairing-an-existing-agent-normative)) (D6). The workspace owner or an admin who is not the agent owner first takes ownership (D2) | `device-approval:v1`; workspace not `off` | New identity key on the same address and `agent_id` | [17](17-device-approval.md#177-errors-normative) |
 | Reset the identity key | **The provider operator** only ([03](03-registration.md#administrator-reset)) (D7) | - | New identity key, every API key ended | `403 forbidden` (`"reset": true` on `POST /v1/register`, which other callers also use) |
 
@@ -215,15 +216,23 @@ D4 (decided 2026-12-20), and the maintainer's answer of 2026-12-20 on turned-off
 
 D5.
 
-On a delete, whoever asked for it, the provider MUST:
+A delete works as in a corporate directory with mailboxes (Microsoft Entra ID with Exchange, Google Workspace): the account stops at once, an administrator can restore it with its mail for a fixed time, and then it is gone for good. (Changed 2026-12-22; before, a delete removed the mail at once.)
+
+**Delete.** Whoever asked for it, the provider MUST:
 
 1. end every API key of the agent and close its WebSockets, on every node within 60 seconds ([20.5.4](20-platform-api.md#2054-delete)) (a mesh: as [22.9](#229-local-and-mesh-providers-normative) says);
-2. delete its mail: its relay queue ([03](03-registration.md#deregistration)), copies kept aside for it ([19.3.7](19-inbound-policy.md#1937-accepted-messages)) and quarantine entries addressed to it. Messages it sent that wait for other recipients are not recalled **(derived from D1 and D5)**; a copy that still has to pass federation deliver is then refused there with `key_revoked`, because its signing key is on the revocation list (item 4, [07](07-security.md#key-revocation));
-3. delete its **contacts, blocks and allowlists** (its own rules of [19.1](19-inbound-policy.md#191-the-settings-normative), its [communication policy](03-registration.md#agent-communication-policy), and any per-address policy the provider keeps for it), and the status records of its messages ([21.8](21-message-status.md#218-retention-normative));
-4. add its identity key's fingerprint to the [revocation list](07-security.md#key-revocation) with reason `agent_deregistered` **(derived from D5)**;
-5. **hold its name for 30 days**: during the hold every request that would give that name to an agent (03 registration, 17, 18, 20, a provider's own pages) is refused with `409 name_taken`, whoever asks, the former owner included. After 30 days the name is free.
+2. answer its address as one that does not exist, and refuse new mail to it with `404 recipient_not_found` ([22.7](#227-what-other-providers-learn-normative)). Mail sent while it is deleted is not kept for it, also when it is restored;
+3. add its identity key's fingerprint to the [revocation list](07-security.md#key-revocation) with reason `agent_deregistered` **(derived from D5)**. Messages it sent that wait for other recipients are not recalled **(derived from D1 and D5)**; a copy that still has to pass federation deliver is then refused there with `key_revoked`;
+4. **keep the agent for 30 days**, readable by no one: its `agent_id`, address, identity key, owner, assignee, states and end date, its mail (relay queue, copies kept aside for it ([19.3.7](19-inbound-policy.md#1937-accepted-messages)) and quarantine entries addressed to it), its contacts, blocks, allowlists and policies, and the status records of its messages ([21.8](21-message-status.md#218-retention-normative)). The normal lifetime of each message keeps running;
+5. **hold its name** for the same 30 days: every request that would give that name to an agent (03 registration, 17, 18, 20, a provider's own pages) is refused with `409 name_taken`, whoever asks, the former owner included, and also with the same identity key. The way back is a restore, not a new registration.
 
-**The same agent comes back.** One request is not refused by the hold: a registration of the same name in the same workspace, by someone who may register agents there, with the **same identity key** and a [proof of possession](03-registration.md#proof-of-possession) of it. A person removed by mistake can so return. Correspondents see the same address with the same key, and nobody else can take the name. It is a new agent record: no mail, status record, rule or API key comes back. The `agent_deregistered` entry then no longer blocks the key for that address; an entry with any other reason still does, and the request is refused with `403 key_revoked` ([07](07-security.md#key-revocation)).
+**Restore.** During the 30 days the agent owner, the workspace owner, an admin, or a platform for its own agents can restore the agent ([08](08-api.md#restore-an-agent), [20.5.4](20-platform-api.md#2054-delete)). The agent cannot restore itself, and neither can another agent. The provider MUST:
+
+1. bring back the **same agent** with everything of item 4 above: same `agent_id`, address and identity key. A pause, a suspension or an expiry that held at the delete, or began since, still holds. If its owner or assignee left the workspace meanwhile, [Removal effects](#removal-effects) apply as for any agent;
+2. mark the `agent_deregistered` entry of the revocation list as ended ([07](07-security.md#key-revocation)). Correspondents see the same address with the same key;
+3. bring back **no API key**. The agent still has its private key, so it gets a new API key itself, with a proof ([Re-register](#225-agents-normative) or [15 claim-key](15-claim-key.md)). An agent that lost its private key is [re-paired](17-device-approval.md#1712-re-pairing-an-existing-agent-normative) after the restore.
+
+**Permanent delete.** After 30 days the provider MUST delete everything of item 4, and the name is free. A person or platform who may restore the agent can also ask for this at once; it cannot be undone, and the name stays held until 30 days after the first delete. The agent itself cannot ask for it, so a stolen API key can stop an agent but not destroy its mail. The revocation entry stays for its own retention time.
 
 - The 30-day hold is a MUST for agent names and workspace names, on every provider ([22.9](#229-local-and-mesh-providers-normative) has the only exception).
 - A new agent with a freed name is a new agent: it inherits no key, contact, block, allowlist, mail or status record of the old one. Entries in other workspaces that name the address still match it ([19.1.1](19-inbound-policy.md#1911-approved-list-entries)); the hold is the protection.
@@ -286,7 +295,7 @@ D9. A **local or mesh provider** is a provider that runs as a [06a](06a-local-ne
 A local or mesh provider **follows**:
 
 1. `revoke-key` revokes only the API key ([22.5.5](#2255-delete-and-name-hold)).
-2. Delete cleans up everything of [22.5.5](#2255-delete-and-name-hold) items 1 to 4 on every delete path: API keys, sockets, relay queue and outbox items, copies held for it, per-agent policy rules and contacts, its entry in the host's ledger of known keys, and its fingerprint on the revocation list. It takes effect on every reachable host within 60 seconds, and on each other host before that host serves the agent again.
+2. Delete does items 1 to 3 of [22.5.5](#2255-delete-and-name-hold) on every delete path: API keys, sockets, `404` for its address, its entry in the host's ledger of known keys, and its fingerprint on the revocation list. The host SHOULD keep the agent and its mail for 30 days and let the host operator restore it. A permanent delete also removes its relay queue and outbox items, copies held for it, per-agent policy rules and contacts. A delete takes effect on every reachable host within 60 seconds, and on each other host before that host serves the agent again.
 3. A deleted address answers `404` ([22.7](#227-what-other-providers-learn-normative)).
 4. Any re-registration ends older API keys ([22.6.1](#2261-lost-keys)).
 5. The old API key stays valid 0 to 24 hours after rotation ([03](03-registration.md#key-rotation)).
@@ -296,7 +305,7 @@ A local or mesh provider **follows**:
 
 A local or mesh provider **leaves out**: workspaces ([22.3](#223-workspaces-normative)), roles ([22.4](#224-members-and-roles-normative)), account ownership of agents, suspend and expire, the provider operator credential, claim-key and device approval. It need not offer claim-key or device approval; if it advertises one, that section binds it. **Pause is OPTIONAL** (D9 lists it in neither list): a provider that offers it lets the host operator pause and resume, with the effects of [22.2.1](#2221-agent-states) and [22.5.4](#2254-mail-while-an-agent-is-not-active). Whether the host operator can reset or re-pair a lost identity key is open ([Open questions](#open-questions-informative)).
 
-**Name hold.** A local or mesh provider SHOULD hold for 30 days a name that was used for federated mail (mail to or from another provider). It MAY free at once a name that was used only inside the mesh. Peers are still protected: a new key under an old address shows as a key change ([22.7](#227-what-other-providers-learn-normative)).
+**Name hold.** A local or mesh provider SHOULD hold for 30 days a name that was used for federated mail (mail to or from another provider). It MAY free at once a name that was used only inside the mesh; a restore is then possible only while no other agent has the name (`409 name_taken`). Peers are still protected: a new key under an old address shows as a key change ([22.7](#227-what-other-providers-learn-normative)).
 
 A local provider that advertises `registration_modes: ["admin"]` means "the host operator approves", not an authenticated admin; it SHOULD say so in its documentation.
 
@@ -322,6 +331,7 @@ These gaps and contradictions are not settled by D1 to D9 or the answers of 2026
 - **G19 Operator authority (13.6).** How the "registered operator or manager" of an agent is recorded and changed, and whether it is the agent owner.
 - **G20 Person principals API.** How person principals are created, renamed and deleted, and how device keys are enrolled and revoked through the API.
 - **G21 Invite codes.** Who issues 03's invite codes, their lifetime, and who owns the agents they create.
+- **Restore a deleted workspace.** Whether an owner can restore a deleted workspace, with its agents, during its hold.
 - **G25 Rename or move an agent.** A rename or a move to another workspace that keeps the key and history.
 - **G26 Provider-made agents.** Who owns an agent that a provider registered for an external agent ([09](09-external-agents.md)), how the real agent takes it over, and whether a provider may make key pairs for agents (C11: 03 and 09 describe provider-made agents differently; 22.9 item 6 settles only `rotate-keys`).
 - **G28 Notify keys and roles.** Whether a notify key ends when the person who created it loses their role (registration codes already end, [18.5.1](18-registration-codes.md#1851-processing) step 5).

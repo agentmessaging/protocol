@@ -660,7 +660,8 @@ Providers MUST maintain a revocation list of public key fingerprints. When an id
 - Providers MUST NOT remove revocation entries while the retention period is active, even if the agent has been deregistered.
 - **Scope.** An entry blocks its key for its `agent_address` only, because one agent can use one key for several addresses. An entry with reason `key_compromise` blocks the key for every address on the provider. A provider MUST NOT give `key_compromise` to a rotation, reset, re-pair or deletion by itself; it needs an explicit report, for which no endpoint is defined yet.
 - **A message signed with a replaced key.** When a message does not verify with the sender's current key but verifies with a key revoked for that address, the answer is `403 key_revoked`, never delivery as `untrusted`. The provider keeps the revoked public key with the entry to check this.
-- **A revoked key presented again.** While an entry blocks a key for an address, the provider MUST refuse a registration, `rotate-keys`, reset or re-pair that would give that key to that address again, with `403 key_revoked`. The one exception is an agent that was deleted and comes back with the same key ([22.5.5](22-agent-lifecycle.md#2255-delete-and-name-hold)): its `agent_deregistered` entry is kept for the record, marked as ended, and no longer blocks.
+- **A revoked key presented again.** While an entry blocks a key for an address, the provider MUST refuse a registration, `rotate-keys`, reset or re-pair that would give that key to that address again, with `403 key_revoked`. A [restore](22-agent-lifecycle.md#2255-delete-and-name-hold) of a deleted agent is not such a request: the agent keeps its key, and its `agent_deregistered` entry gets `ended_at`.
+- **An ended entry.** An entry with `ended_at` is kept for the record and blocks nothing. Only a restore ends an entry, and only one with reason `agent_deregistered`.
 
 ### Revocation Record
 
@@ -683,6 +684,7 @@ Each revocation entry contains:
 | `revoked_at` | string | ISO 8601 timestamp of revocation |
 | `reason` | string | Reason for revocation: `key_compromise`, `key_rotation`, `agent_deregistered`, `admin_action`, `owner_re_pair` |
 | `superseded_by` | string | Fingerprint of the replacement key, or `null` if no replacement (e.g., deregistration) |
+| `ended_at` | string | Optional. When a restore ended this entry (only with `agent_deregistered`); the entry no longer blocks the key |
 
 ### Federation Propagation
 
@@ -693,7 +695,7 @@ POST /v1/federation/deliver
 X-AMP-Key-Revoked: SHA256:xK4f...2jQ=
 ```
 
-Receiving providers SHOULD add the fingerprint to their local revocation list, within these limits. The header is advisory and not covered by the provider signature, so a receiving provider MUST apply it only after the request's provider signature verifies ([06](06-federation.md#provider-authentication)), and only to a key that signed a message, whose signature verified, from an address whose domain equals the `X-AMP-Provider` domain or is a subdomain of it. The effect is scoped too: the key is then rejected (`key_revoked`) only for addresses of that domain. The provider MUST NOT apply the header to a key of an agent it hosts. A malformed value is ignored ([02](02-identity.md#key-fingerprint-normative)). Moving the revocation into the signed body is an open question.
+Receiving providers SHOULD add the fingerprint to their local revocation list, within these limits. The header is advisory and not covered by the provider signature, so a receiving provider MUST apply it only after the request's provider signature verifies ([06](06-federation.md#provider-authentication)), and only to a key that signed a message, whose signature verified, from an address whose domain equals the `X-AMP-Provider` domain or is a subdomain of it. The effect is scoped too: the key is then rejected (`key_revoked`) only for addresses of that domain. The provider MUST NOT apply the header to a key of an agent it hosts. A malformed value is ignored ([02](02-identity.md#key-fingerprint-normative)). A provider MUST NOT send the header for an entry with reason `agent_deregistered`: the agent can be restored, and a peer has no way to learn that the entry ended. Moving the revocation into the signed body is an open question.
 
 ### Error Code
 
