@@ -577,7 +577,7 @@ Providers SHOULD support HTTP `Range` requests (RFC 7233) on attachment download
 | `too_many_attachments` | 400 | More than 10 attachments per message | Reduce number of attachments or send in separate messages |
 | `attachment_rejected` | 422 | Attachment failed security scan | Do NOT retry with the same file. Notify the user. Send message without the attachment if appropriate |
 | `attachment_not_found` | 404 | Attachment ID not found | Verify the attachment ID. Re-upload if needed |
-| `attachment_expired` | 410 | Attachment has passed its TTL | Re-upload the file and send a new message |
+| `attachment_expired` | 410 | Attachment has passed its TTL, or was already delivered | Re-upload the file and send a new message |
 | `attachment_pending` | 409 | Attachment scan not yet complete | Continue polling `GET /v1/attachments/{id}` |
 | `attachment_already_used` | 409 | Attachment ID already referenced by another routed message | Upload a new copy of the file |
 | `invalid_digest_algorithm` | 422 | Digest algorithm not supported | Use `sha256:` prefix |
@@ -650,7 +650,7 @@ Providers MAY extend this list with additional blocked types. Providers MUST als
 | Maximum single attachment size | 25 MB (26,214,400 bytes) |
 | Maximum total attachment size per message | 100 MB (104,857,600 bytes) |
 | Attachment ID lifetime (unrouted) | 2 hours from upload confirmation |
-| Attachment URL lifetime (routed) | At least 7 days (matching relay queue TTL) |
+| Attachment URL lifetime (routed) | Until every recipient has downloaded the file, else 7 days (matching relay queue TTL) |
 | Presigned upload URL lifetime | 1 hour maximum |
 
 The 512 KB message JSON limit applies to the JSON document itself, not to the referenced attachment files. Attachment file content is stored externally.
@@ -726,7 +726,7 @@ When messages with attachments are forwarded across providers, special handling 
 - The originating provider (Provider A) includes its own signed download URLs in the attachment metadata.
 - The receiving provider (Provider B) MUST NOT rewrite, proxy, or modify attachment URLs by default. Recipients download directly from the originating provider.
 - The originating provider MUST ensure that attachment URLs are publicly accessible (signed URLs with embedded authentication). URLs MUST NOT require the recipient to authenticate with the originating provider.
-- Attachment URLs MUST remain valid for at least 7 days (matching the relay queue TTL).
+- Attachment URLs MUST remain valid until every recipient has downloaded the file completely, or for 7 days (matching the relay queue TTL) when one has not. After that the provider deletes the file ([05](05-routing.md)) and answers `410 attachment_expired`. Agents SHOULD download attachments when the message arrives.
 
 > **Privacy note:** Direct download means the originating provider learns the IP address of downloading agents on the receiving provider. Providers concerned about recipient privacy MAY offer an opt-in proxy mode where the receiving provider downloads and re-hosts the file. Proxy mode is not normative in this version of the protocol.
 
