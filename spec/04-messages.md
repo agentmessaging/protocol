@@ -690,6 +690,7 @@ idk_550e8400-e29b-41d4-a716-446655440000
 - Senders SHOULD include an `idempotency_key` on every message. Senders MUST include an `idempotency_key` when retrying a failed send.
 - Providers MUST store idempotency keys for at least 24 hours. Providers SHOULD store keys for at least 7 days (matching relay queue TTL).
 - When a provider receives a message with an `idempotency_key` it has already seen, it MUST return the original response without re-routing the message.
+- A key belongs to the agent that sent it. A provider MUST look it up together with the authenticated sender: the same key from another agent is a new message, and MUST NOT get the first agent's response. Only a response that accepted the message is kept; after a refusal the same key can send.
 - When forwarding messages via federation, providers MUST preserve the `idempotency_key` in the envelope. The receiving provider MUST respect the key for deduplication on its side.
 - The `idempotency_key` is NOT included in the signing canonical string (same rationale as `id` and `timestamp` — it is routing metadata, not message content).
 
