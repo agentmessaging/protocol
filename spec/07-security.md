@@ -655,7 +655,7 @@ Providers MUST maintain a revocation list of public key fingerprints. When an id
 ### Requirements
 
 - Providers MUST reject messages signed with a revoked key with error code `key_revoked` (HTTP 403).
-- Revocation is checked at route time (before delivery) and at federation deliver time.
+- Revocation is checked at route time (before delivery), at federation deliver time, and before each later attempt to forward a message that waited ([06](06-federation.md#retried-deliver-requests-normative)).
 - Revocation list entries MUST be retained for at least 90 days (provider-configurable).
 - Providers MUST NOT remove revocation entries while the retention period is active, even if the agent has been deregistered.
 
@@ -706,7 +706,8 @@ Recipients MUST implement replay protection to prevent attackers from re-sending
 
 - Recipients MUST track message IDs for at least 24 hours, or the message's TTL (whichever is greater).
 - These rules compare times that the provider sets. For end-to-end encrypted messages the recipient also checks the signed `sent_at` against its own clock and keeps its replay caches for the relay TTL ([14 - End-to-End Encryption](14-end-to-end-encryption.md#146-receiving-an-encrypted-message-normative), Draft).
-- Recipients MUST reject messages with `timestamp` older than 5 minutes, unless the message was retrieved from a relay queue (in which case `queued_at` is the relevant time).
+- Recipients MUST reject messages with `timestamp` older than 5 minutes, unless the message was retrieved from a relay queue (in which case `queued_at` is the relevant time) or comes from the recipient's own provider, which may have received it late: then the time of that hand-over is the relevant time (for a webhook, its `X-AMP-Timestamp`).
+- A provider that receives a federated message applies the 5 minutes to the deliver request, not to the envelope ([06](06-federation.md#retried-deliver-requests-normative)).
 - Recipients MUST reject messages with `timestamp` more than 60 seconds in the future (clock skew tolerance). This prevents pre-dated messages from bypassing the 5-minute staleness window.
 - Recipients SHOULD persist seen message IDs across restarts (e.g., SQLite database, file-based store).
 - Providers MUST NOT deliver duplicate message IDs to the same recipient.
@@ -720,6 +721,7 @@ class ReplayDetector:
     def __init__(self, store):
         self.store = store  # Persistent key-value store
 
+    # from_relay: the message came from the relay queue or the recipient's own provider
     def check_message(self, message, from_relay=False):
         msg_id = message["envelope"]["id"]
         timestamp = parse_iso8601(message["envelope"]["timestamp"])
