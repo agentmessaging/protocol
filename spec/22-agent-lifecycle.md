@@ -332,7 +332,6 @@ These gaps and contradictions are not settled by D1 to D9 or the answers of 2026
 - **G35 Removed members' agents and trust.** Whether such agents lose 07 `verified` trust ([19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative)).
 - **Re-pair of platform agents.** Whether the workspace owner may re-pair an agent whose keys a platform holds ([20](20-platform-api.md)), and whether the platform is told.
 - **Lost identity key on a local or mesh provider.** Whether the host operator can reset or re-pair it through the host's own interface (same address; peers see a key change), or only delete the agent and register a new one.
-- **A revoked fingerprint registered again.** What happens when a key whose fingerprint is on the revocation list (after a delete, a rotation, a re-pair) is presented again in a registration, in particular after a name hold ends.
 - **Renewal and pauses.** Whether a renewal, which is a resume, also clears pauses; whether `disabled: false` on an expired agent renews it; whether the workspace owner or an admin may change the end date before it passes.
 - **U11 Leaving a workspace.** Whether a member or an admin can leave a workspace on their own, and with which effects.
 - **U17 Rotation and sessions.** Whether `rotate-keys` closes the agent's WebSockets and ends its API keys.
