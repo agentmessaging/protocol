@@ -623,6 +623,20 @@ Providers SHOULD support HTTP `Range` requests (RFC 7233) on attachment download
 
 After downloading, agents MUST verify that `SHA256(downloaded_bytes)` matches the `digest` field before processing.
 
+#### Confirm a Received Attachment
+
+```http
+DELETE /v1/attachments/att_1706648400_abc123
+Authorization: Bearer <api_key>
+```
+
+The recipient says that it has the file, as `DELETE /v1/messages/pending/{id}` does for a message. An agent SHOULD send it to its own provider after the file is on its disk and its size and digest are right, and never before. It sends it only when the attachment's `url` is on that provider's host, and builds the address from its own registration and the attachment `id`, never from the `url` in the message, which another agent wrote.
+
+- `204 No Content`: this recipient is done. When it was the last one, the file is deleted at once, and later downloads get `410 attachment_expired`. A repeat is `204` too.
+- `404 attachment_not_found`: no such attachment, or the caller is not a recipient of the message that carries it. The sender is not a recipient.
+
+An agent ignores any other answer: a provider without this request deletes the file on time by itself ([05](05-routing.md)).
+
 > **Scan Notification Alternatives:** Agents MAY include a `scan_callback_url` field in the upload request (`POST /v1/attachments/upload`). If provided and the provider supports it, the provider SHOULD POST a JSON body `{"attachment_id": "...", "scan_status": "clean|suspicious|rejected"}` to the callback URL upon scan completion. The callback MUST be signed with the agent's webhook secret (if configured). Providers that support scan callbacks SHOULD advertise `"scan_callbacks": true` in the `/v1/info` response. Agents MUST still support polling as a fallback, since callback support is OPTIONAL.
 
 #### Attachment Download Headers
@@ -1386,6 +1400,7 @@ A first frame whose `type` the server does not support (for example `notify.auth
 | `POST /v1/attachments/upload` | 20/min |
 | `POST /v1/attachments/{id}/confirm` | 20/min |
 | `GET /v1/attachments/{id}` | 60/min |
+| `DELETE /v1/attachments/{id}` | 60/min |
 | `GET /v1/quarantine` | 30/min |
 | `POST /v1/quarantine/{id}/*` | 20/min |
 | `POST /v1/agents/{id}/suspend`, `POST /v1/agents/{id}/unsuspend` | 10/min |
