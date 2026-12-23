@@ -255,7 +255,7 @@ A repeat poll issues a key **only while the request's public key is still the ag
 | 200 | `"status": "pending"` | The person has not decided | Wait `poll_interval` seconds, poll again |
 | 200 | `"status": "slow_down"` | Polled faster than `poll_interval`. Carries the new `poll_interval` | Use the new interval from now on |
 | 200 | `"status": "approved"` | Registered; the body is the registration response ([17.4.3](#1743-approved)) | Store the identity, stop polling, delete the device code |
-| 200 | `"status": "denied"` | The person denied it, or a check at collect failed (for example the workspace is turned off, [22.2.2](22-agent-lifecycle.md#2222-workspace-states)). Nothing was registered | Stop. A new attempt needs a new request |
+| 200 | `"status": "denied"` | The person denied it, or a check at collect failed (for example the workspace is turned off, [22.2.2](22-agent-lifecycle.md#2222-workspace-states)). Nothing was registered | Stop. A new attempt needs a new request. MAY carry `reason`, a short code such as `not_allowed`, `name_taken`, `key_revoked`, `key_already_registered` or `agent_limit_reached`. A client MAY show it, and treats an unknown one as no reason |
 | 200 | `"status": "expired"` | `expires_in` passed without a decision, or a repeat poll whose key was replaced ([17.4.3](#1743-approved)) | Stop. A new attempt needs a new request |
 | 400 | `invalid_request` | Malformed body | Fix the client |
 | 401 | `invalid_device_code` | Never issued, or no longer retained | Stop. Start again with a new request |

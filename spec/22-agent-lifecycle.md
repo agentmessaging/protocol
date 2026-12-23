@@ -107,7 +107,7 @@ D1.
 | Turn off | The owner, an admin | Workspace `active` | State `off` ([22.2.2](#2222-workspace-states)) | `403 forbidden` |
 | Turn on | The owner, an admin **(derived from D1)** | Workspace `off` | State `active` | `403 forbidden` |
 | Detach from its platform | **The owner** (or the operator, [20.2.4](20-platform-api.md#2024-scope)) | The workspace is in a platform's scope | It leaves the scope; agents, members and settings stay | `403 forbidden` |
-| Delete | **The owner only** | - | [Workspace deletion](#workspace-deletion) | `403 forbidden` |
+| Delete | **The owner only** | - | [Workspace deletion](#workspace-deletion) | `403 forbidden`; `409 workspace_not_empty` ([08](08-api.md#delete-a-workspace)) |
 
 - **One owner.** A workspace has exactly one owner at every moment. Agents in it can each have their own agent owner ([22.5.2](#2252-owner-and-assignee)); that does not make them owners of the workspace.
 - **Transfer.** The offer names one admin. It ends when that admin accepts, when the owner cancels it or makes another offer, or when that person stops being an admin. The acceptance and the change of owner are one atomic step: of two concurrent acceptances or an acceptance racing a cancellation, exactly one outcome holds. The platform API cannot transfer ownership ([20.3](20-platform-api.md#203-tenants-normative) `409 owner_role_fixed`).
@@ -148,7 +148,7 @@ When a person is removed from the workspace (loses every role in it), or their a
 3. end every API key of those agents at once, as a claim does ([15.3.1](15-claim-key.md#1531-the-previous-key)): the keys stop working, their WebSockets close, and no key is given to anyone. This is how D2's "API keys rotated at once" is carried out **(derived from D2)**: each agent gets a new key with its own identity key, by [claim](15-claim-key.md) or [re-registration with a proof](03-registration.md#proof-of-possession). The agent keeps its state, and mail to it is delivered or queued as before;
 4. set to `null` the assignee of every agent assigned to that person ([20.4](20-platform-api.md#204-members-normative) does the same for platform agents) **(derived from D2)**.
 
-Moving ownership on removal does **not** make those agents members of the workspace again for [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative): they stay outsiders until the owner or an admin changes their owner on purpose ([22.5.2](#2252-owner-and-assignee)), which is 19.2's transfer **(derived from D2 and 19.2 rule 4)**. Platform agents are not affected: their owner is the workspace owner ([20.5.1](20-platform-api.md#2051-create-an-agent)).
+Moving ownership on removal does **not** make those agents members of the workspace again for [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative): they stay outsiders until the owner or an admin changes their owner on purpose ([22.5.2](#2252-owner-and-assignee)), which is 19.2's transfer **(derived from D2 and 19.2 rule 4)**. Until then their mail is not `verified` as mail of the same tenant ([07](07-security.md)): it is `external`. The provider keeps this state with the agent, through a restore and a change of its keys. A return of the former owner to the workspace does not end it. The owner or an admin who names the present owner again as `owner_id` ends it too. Platform agents are not affected: their owner is the workspace owner ([20.5.1](20-platform-api.md#2051-create-an-agent)).
 
 ## 22.5 Agents (Normative)
 
@@ -343,7 +343,6 @@ These gaps and contradictions are not settled by D1 to D9 or the answers of 2026
 - **G32 Quota.** Whether keyless agents waiting for a claim, count against the quota; who sets owner and workspace limits; whether resume and renewal re-check the quota.
 - **G33 Identity across key changes.** Which identifier is "the same agent" across rotation, re-pair, reset and name reuse, given that the DID ([02](02-identity.md#canonical-identifier-did-f015)) follows the key.
 - **G34 Rotation proof format.** A construction with a domain separator, time bound and replay rule for the proof of `POST /v1/auth/rotate-keys`, which peers could verify themselves.
-- **G35 Removed members' agents and trust.** Whether such agents lose 07 `verified` trust ([19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative)).
 - **Re-pair of platform agents.** Whether the workspace owner may re-pair an agent whose keys a platform holds ([20](20-platform-api.md)), and whether the platform is told.
 - **Lost identity key on a local or mesh provider.** Whether the host operator can reset or re-pair it through the host's own interface (same address; peers see a key change), or only delete the agent and register a new one.
 - **Renewal and pauses.** Whether a renewal, which is a resume, also clears pauses; whether `disabled: false` on an expired agent renews it; whether the workspace owner or an admin may change the end date before it passes.
