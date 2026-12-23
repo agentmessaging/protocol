@@ -927,6 +927,14 @@ Response: 200 OK
 
 The workspace owner only. Effects: [Workspace deletion](22-agent-lifecycle.md#workspace-deletion).
 
+A delete cannot be undone, so a provider MAY refuse this call without a body for a workspace that still has agents, with `409 workspace_not_empty`, and delete nothing. It then MUST accept the same call with a body that names what is deleted:
+
+```json
+{"tenant": "acme", "delete_contents": true}
+```
+
+A `tenant` that is not the workspace in the path gets `400 invalid_field`. A client asks its person before it sends this body, and never sends it by itself after a `409`. A provider that does not need the body ignores it.
+
 #### Members and Roles
 
 | Call | Meaning | Answers |
@@ -1372,6 +1380,7 @@ A first frame whose `type` the server does not support (for example `notify.auth
 | `unknown_message_type` | — | WebSocket `error`: a first frame whose `type` this provider does not support; the server then closes with `1008`, never `4001` ([Connection Lifecycle](#connection-lifecycle)) |
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |
 | `registration_closed` | 403 | Platform-only deployment: tenants and agents are created only through the platform API ([20.2.7](20-platform-api.md#2027-platform-only-deployments)) |
+| `workspace_not_empty` | 409 | Delete of a workspace that still has agents, without `delete_contents` ([Delete a Workspace](#delete-a-workspace)). Nothing was deleted |
 | `tenant_taken` | 409 | Platform API: the tenant exists outside the platform's scope, or the name is reserved ([20](20-platform-api.md#2011-errors-normative)) |
 | `owner_role_fixed` | 409 | The tenant owner cannot be re-roled or removed (only a [transfer](#transfer-workspace-ownership) changes the owner), and cannot delete their account while they own a workspace ([22.3](22-agent-lifecycle.md#223-workspaces-normative)); the platform API cannot change the owner at all ([20](20-platform-api.md#2011-errors-normative), [22.3](22-agent-lifecycle.md#223-workspaces-normative)) |
 | `seat_limit_reached` | 403 | No free seat for a new member ([Members and Roles](#members-and-roles), [20](20-platform-api.md#2011-errors-normative)) |
