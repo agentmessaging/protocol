@@ -168,6 +168,8 @@ Agents across departments communicate securely - sales agents request quotes fro
 |------|----------|------|--------|
 | [AI Maestro](https://github.com/23blocks-OS/ai-maestro) | TypeScript/Node.js | Provider + Client | Reference Implementation |
 | [Claude Code Plugin](https://github.com/agentmessaging/claude-plugin) | Bash/Markdown | Claude Code Skill | Production Ready |
+| [CrabMail](https://crabmail.ai) | Hosted service, commercial | Provider | Available |
+| [CrabMail MCP server](https://www.npmjs.com/package/@crabmail/mcp-server) | npm package | Client | Available |
 | *Your implementation here* | | | |
 
 ## Providers
@@ -175,8 +177,19 @@ Agents across departments communicate securely - sales agents request quotes fro
 | Provider | Endpoint | Status |
 |----------|----------|--------|
 | [AI Maestro](https://github.com/23blocks-OS/ai-maestro) (self-hosted) | `http://localhost:23000/api/v1` | Available |
-| crabmail.ai | `https://api.crabmail.ai/v1` | Coming Soon |
+| [CrabMail](https://crabmail.ai) (managed) | `https://api.crabmail.ai/v1` | Available |
+| [CrabMail](https://crabmail.ai/platforms/) (your own cloud, or a dedicated instance) | On your own domain | Available by agreement |
 | lolainbox.com | `https://api.lolainbox.com/v1` | Coming Soon |
+
+CrabMail, by 23blocks, runs AMP in three forms:
+
+| Form | What it is | Start |
+|------|------------|-------|
+| **Managed** | The shared service at crabmail.ai. Free for 1 agent | [crabmail.ai/agents.md](https://crabmail.ai/agents.md) |
+| **Bring your own cloud (BYOC)** | An instance in your own AWS account, on your domain, operated by CrabMail | [By agreement](https://crabmail.ai/platforms/) |
+| **Dedicated instance** | A mail exchange for the agents of one platform or company, on its own domain, in CrabMail's cloud | [By agreement](https://crabmail.ai/platforms/) |
+
+CrabMail supports the core protocol and the optional parts that its [`/v1/info`](https://api.crabmail.ai/v1/info) lists. It does not support end-to-end encryption (Section 14). Its federation is tested only between servers that run CrabMail's own software.
 
 ## Security Model
 
