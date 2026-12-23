@@ -346,7 +346,7 @@ Response: 200 OK
 }
 ```
 
-> **Idempotency:** The optional `idempotency_key` field enables safe retries. When provided, the server MUST store the key for at least 24 hours and return the original response for duplicate requests with the same key. Keys SHOULD be UUID v4 strings prefixed with `idk_`. Servers MUST return HTTP 409 with error code `duplicate_idempotency_key` if the key was already used with a different request body.
+> **Idempotency:** The optional `idempotency_key` field enables safe retries. When provided, the server MUST store the key for at least 24 hours and return the original response for duplicate requests with the same key. Only a response that accepted the message is kept; after a refusal the same key can send ([04](04-messages.md#behavior)). Keys SHOULD be UUID v4 strings prefixed with `idk_`. Servers MUST return HTTP 409 with error code `duplicate_idempotency_key` if the key was already used with a different request body.
 
 > **Body Size Enforcement:** Providers MUST reject route requests where the HTTP body exceeds **1 MB** (1,048,576 bytes) with HTTP 413 and error code `request_too_large`. This is separate from the 512 KB message JSON limit in [Section 04](04-messages.md#size-limits) — the 1 MB HTTP limit includes JSON overhead, whitespace, and encoding. Providers SHOULD use `Content-Length` validation or streaming size checks to reject oversized requests early, before parsing the JSON body.
 
