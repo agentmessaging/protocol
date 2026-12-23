@@ -1367,6 +1367,7 @@ A first frame whose `type` the server does not support (for example `notify.auth
 | `request_too_large` | 413 | Request body exceeds 1 MB limit |
 | `limit_reached` | 409 | The tenant has the maximum number of notify keys ([16](16-tenant-notify.md#169-errors-normative)) |
 | `invalid_recipient` | — | WebSocket `error` frame: the recipient of a `route` frame is unknown ([example](#server--client)). Listed here because the WebSocket section uses it; where `inbound-policy:v1` is advertised the frame carries `recipient_not_found` instead ([19](19-inbound-policy.md#194-hidden-addresses-normative)) |
+| `not_implemented` | — | WebSocket `error` frame: this provider does not accept `route` frames. Send with `POST /v1/route` |
 | `already_authenticated` | — | WebSocket `error`: a second `auth` or `notify.auth` on a notify stream ([16](16-tenant-notify.md#163-opening-the-stream-normative)) |
 | `unknown_message_type` | — | WebSocket `error`: a first frame whose `type` this provider does not support; the server then closes with `1008`, never `4001` ([Connection Lifecycle](#connection-lifecycle)) |
 | `summary_unavailable` | — | WebSocket `error`: the provider could not build `pending.summary`; live events continue ([16](16-tenant-notify.md#164-events-normative)) |

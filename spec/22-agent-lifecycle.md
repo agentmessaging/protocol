@@ -82,7 +82,7 @@ What each state allows:
 |-------|-----------|--------|
 | `active` | Creation, or turning it on | Normal |
 | `off` | The owner or an admin turns it off (D1) | Writes in the workspace, and its agents' own calls, are refused with `403 tenant_off`, except those listed below (an agent's own delete, key rotation and API-key revocation are allowed) |
-| `deleted` | The owner deletes it (D1) | Its agents and their mail are deleted; its name is held for 30 days, then free |
+| `deleted` | The owner deletes it (D1) | Its agents and their mail are deleted; its name is held for at least 30 days ([Workspace deletion](#workspace-deletion)) |
 
 In an `off` workspace (D1; mail and agents' calls as decided 2026-12-20):
 
@@ -120,7 +120,7 @@ When the owner deletes a workspace, the provider MUST:
 
 1. delete each of its agents **permanently**, as [22.5.5](#2255-delete-and-name-hold) says (API keys end, sockets close, mail deleted, names held; no restore);
 2. end every role in it, every notify key ([16.2.3](16-tenant-notify.md#1623-endpoints)), every unused registration code ([18.5.1](18-registration-codes.md#1851-processing) step 5), every User Key issued for it ([22.6](#226-credentials-normative)) and its settings ([19](19-inbound-policy.md));
-3. hold the workspace name for **30 days**: during the hold no one, its former owner included, can create a workspace with that name; after the hold it is free;
+3. hold the workspace name for **at least 30 days**: during the hold no one, its former owner included, can create a workspace with that name. After the hold it is free. A provider MAY hold it longer, or never free it, and then MUST say so in its documentation;
 4. make all of this effective on every node within 60 seconds.
 
 A workspace created later with the same name inherits nothing ([20.3](20-platform-api.md#203-tenants-normative)).
@@ -236,7 +236,7 @@ A deleted agent does not count against the quota. A restore that would go over i
 
 **Permanent delete.** After 30 days a restore is refused, the name is free, and the provider MUST delete everything of item 4 within 48 hours. A person or platform who may restore the agent can also ask for this at once; it cannot be undone, and the name stays held until 30 days after the first delete. The agent itself cannot ask for it, so a stolen API key can stop an agent but not destroy its mail. The revocation entry stays for its own retention time.
 
-- The 30-day hold is a MUST for agent names and workspace names, on every provider ([22.9](#229-local-and-mesh-providers-normative) has the only exception).
+- The 30-day hold is a MUST for agent names, and the minimum for workspace names, on every provider ([22.9](#229-local-and-mesh-providers-normative) has the only exception).
 - A new agent with a freed name is a new agent: it inherits no key, contact, block, allowlist, mail or status record of the old one. Entries in other workspaces that name the address still match it ([19.1.1](19-inbound-policy.md#1911-approved-list-entries)); the hold is the protection.
 - **Revoke key is not delete.** `DELETE /v1/auth/revoke-key` ends the presented API key only. The agent, its address and its identity key stay; nothing goes on the revocation list ([03](03-registration.md#key-revocation)).
 

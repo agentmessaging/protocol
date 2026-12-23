@@ -118,7 +118,7 @@ The provider MUST:
 
 1. Validate the body: a missing field is `400 missing_field`, a malformed one (`agent_name`, `public_key`, `runtime`, `alias`, `metadata`) is `400 invalid_field` with `field`, as in registration. It MUST NOT check here whether the name is taken: the tenant is not known yet.
 2. Decode `public_key` to its raw 32 bytes ([15.3.2](15-claim-key.md#1532-the-registered-public-key)). Anything else is `400 invalid_field` (`field`: `public_key`).
-3. Store the request: a **hash** of the device code (never the device code itself), the user code, the raw public key, the other request fields, the client IP address and the time of creation, with state `pending`.
+3. Store the request: a **hash** of the device code (never the device code itself), the user code, the raw public key, the other request fields, the client IP address or its network (`/24` for IPv4, `/64` for IPv6), and the time of creation, with state `pending`. Where this section counts per client IP address, a provider MAY count per such network.
 4. Answer with `Cache-Control: no-store`.
 
 A provider SHOULD cap outstanding `pending` requests per client IP address (for example 20), and refuse more with `429 rate_limited`. It MUST NOT cap them per public key: public keys are public, so a stranger could use up the cap of someone else's key ([17.8](#178-security-considerations-informative)).

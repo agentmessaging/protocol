@@ -66,7 +66,7 @@ Rules:
 
 A **member of the tenant** is decided by the **recipient's provider from its own records**, never from the sender's address. It is used for senders and for the rule's `"workspace"` and `"approved"` modes.
 
-1. **Persons.** A person account of this provider is a member while it holds a role in the tenant, whether or not it is also a person principal ([13](13-person-principals.md)). A person principal of the tenant is a member as a sender while its account holds a role, and is a recipient under this section.
+1. **Persons.** A person account of this provider is a member while it holds a role in the tenant, whether or not it is also a person principal ([13](13-person-principals.md)). A role that the provider has paused because of a plan or seat limit is still a role: the person was not removed. A person principal of the tenant is a member as a sender while its account holds a role, and is a recipient under this section.
 2. **Agents.** An agent registered on this provider in the tenant is a member while its **creator** is a member under rule 1.
 3. **Creator.** The creator of an agent is the person whose credential created it:
    - the owner of the User Key used at registration ([03](03-registration.md#user-key-pattern-recommended));
@@ -205,7 +205,7 @@ Why keep aside and not delete: `approved_senders` is replaced whole, so one typo
 
 - **Route:** `404`, body `{"error": "recipient_not_found", "message": "Recipient not found"}`.
 - **Federation deliver:** `404`, body `{"accepted": false, "id": "<envelope id>", "error": "recipient_not_found", "message": "Recipient not found"}`. The message text MUST NOT depend on the address.
-- **WebSocket `route` frame:** an `error` frame `{"type": "error", "error": "recipient_not_found", "message": "Recipient not found"}`. A provider that does not advertise `inbound-policy:v1` keeps 08's `invalid_recipient` ([08](08-api.md#websocket-api)); in message status ([21](21-message-status.md)) the outcome is always `recipient_not_found`.
+- **WebSocket `route` frame:** a provider that does not accept `route` frames answers every one with an `error` frame `not_implemented`, whatever the recipient, so it reveals nothing. Any other provider sends an `error` frame `{"type": "error", "error": "recipient_not_found", "message": "Recipient not found"}`. A provider that does not advertise `inbound-policy:v1` keeps 08's `invalid_recipient` ([08](08-api.md#websocket-api)); in message status ([21](21-message-status.md)) the outcome is always `recipient_not_found`.
 - **Resolution** (`GET /v1/agents/resolve/{address}`, [08](08-api.md#resolve-agent-address)): `404` with the route body.
 
 **Hidden recipients.** When `discoverable` is `false`, a caller that the **tenant rule** refuses MUST get exactly those answers, in status, body and headers, for every recipient of the tenant:
