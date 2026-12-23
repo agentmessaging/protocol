@@ -170,7 +170,7 @@ On the federation deliver endpoint the answer is `403` with the deliver response
 
 - The answer MUST NOT say which rule refused (tenant policy or the recipient's own rules). The same code and text are used for all of them.
 - The message is not stored, queued or delivered. No `message.delivered` receipt is sent.
-- An idempotent repeat of a refused route request gets the original answer, as [08](08-api.md#send-message-route) requires.
+- A refusal is not kept for the `idempotency_key` ([04](04-messages.md#behavior)): a repeat with the same key is evaluated again, against the rules in force then.
 
 ### 19.3.6 Sending providers
 
@@ -360,7 +360,7 @@ Route, deliver and resolve keep their limits from [08](08-api.md#rate-limits) an
 - **Domains change hands.** An entry for a domain trusts whoever that domain's discovery names, including the domain's host and a later registrant of an expired domain. Administrators remove entries for partners that leave.
 - **Suspended, removed or deleted principals.** A suspended recipient of a hidden tenant looks unknown to refused senders, because the tenant rule runs first. A deleted tenant or recipient is unknown. A removed member's agents become outsiders, and the contacts that member added stop counting ([19.2](#192-who-is-in-the-tenant-normative), [19.3.1](#1931-who-the-rule-accepts)). A re-issued name inherits approvals, which is why 19.1.1 asks providers to keep deleted names unused for 30 days.
 - **Key rotation.** Entries name addresses, so rotation needs no change to the list. TOFU pinning ([07](07-security.md#identity-conflict-detection)) still applies to the keys behind them.
-- **Lost answers and retries.** A sending client that repeats a refused send with the same `idempotency_key` gets the same refusal. A sending provider does not retry `sender_not_accepted` or `recipient_not_found`, but can retry a `5xx`.
+- **Lost answers and retries.** A sending client that repeats a refused send with the same `idempotency_key` gets the same refusal while the rules are the same, and can succeed after they change. A sending provider does not retry `sender_not_accepted` or `recipient_not_found`, but can retry a `5xx`.
 
 ## Open questions
 
