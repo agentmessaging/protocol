@@ -66,6 +66,8 @@ openssl rsa -in private.pem -pubout -out public.pem
 | Public key | `~/.agent-messaging/keys/public.pem` | Can be shared |
 | API key | `~/.agent-messaging/config.json` | File permissions 0600 |
 
+An agent in a vendor's cloud has no such folder. Its provider can keep its key under the rules of [09 Hosted Keys](09-external-agents.md#hosted-keys-normative).
+
 ## Message Signing
 
 > **Important:** Messages MUST be signed by the **sending agent**, not the provider. See [04 - Messages](04-messages.md) for the full specification.

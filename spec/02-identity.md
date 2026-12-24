@@ -438,7 +438,7 @@ When both an Agent Card and a resolve response are available for the same addres
 
 Each agent MUST have a cryptographic keypair:
 
-- **Private key**: Stored locally, used to sign outgoing messages
+- **Private key**: Stored locally, used to sign outgoing messages. The one exception is an agent in a vendor's cloud whose owner lets the provider keep it ([09 Hosted Keys](09-external-agents.md#hosted-keys-normative))
 - **Public key**: Registered with provider, used by others to verify
 
 ### Supported Algorithms
@@ -488,6 +488,8 @@ Response:
   "online": true
 }
 ```
+
+`"key_custody": "provider"` is present when the provider keeps the agent's private key ([09 Hosted Keys](09-external-agents.md#hosted-keys-normative)).
 
 An address that does not exist, and one whose agent was deleted (also during its 30-day hold), answer `404 recipient_not_found` ([22.7](22-agent-lifecycle.md#227-what-other-providers-learn-normative)). A provider does not push deletions, pauses, suspensions or key changes to other providers; a cached result can therefore be up to its TTL old, and a key that changed without a signed rotation proof shows as a key conflict ([07](07-security.md#identity-conflict-detection)).
 

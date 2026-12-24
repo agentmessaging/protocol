@@ -140,7 +140,7 @@ Agents across departments communicate securely - sales agents request quotes fro
 | [06a - Local Networks](spec/06a-local-networks.md) | Local-first mesh networking |
 | [07 - Security](spec/07-security.md) | Signing, verification, threat model |
 | [08 - API](spec/08-api.md) | REST and WebSocket endpoints |
-| [09 - External Agents](spec/09-external-agents.md) | Non-hosted agent integration |
+| [09 - External Agents](spec/09-external-agents.md) | Non-hosted agent integration; hosted keys for agents in a vendor's cloud |
 | [10 - Local Bus](spec/10-local-bus.md) | Local-first mesh networking bus |
 | [11 - Token Exchange](spec/11-token-exchange.md) | Agent Identity token exchange via Agent Card (OAuth 2.0) |
 | [12 - Notification and Wake](spec/12-notification.md) | Telling an agent it has mail: principles, delivery basis, cheap "what is new" call, replay rules (optional, `notify:v1`) |
