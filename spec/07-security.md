@@ -307,6 +307,7 @@ enrichment layered on top, defined in [Identity Attestations](#identity-attestat
 3. IF signature is valid:
    a. IF sender is in the same tenant as recipient → trust = "verified"
    b. IF sender is in a different tenant or provider → trust = "external"
+      (two agents of a shared tenant are in different tenants, see 03 Shared Tenants)
 4. (Optional enrichment) IF a valid identity attestation binds the sender's DID to a
    trusted issuer's org/role claim → upgrade trust to "org-verified"
    (see Identity Attestations). Absence of an attestation never lowers trust.
@@ -335,7 +336,7 @@ For `untrusted` messages (if not rejected outright):
 </external-content>
 ```
 
-Providers MUST NOT wrap messages from `verified` senders (same tenant, valid signature).
+Providers MUST NOT wrap messages from `verified` senders (same tenant, valid signature). A sender in the same [shared tenant](03-registration.md#shared-tenants-normative) is `external`, never `verified`.
 
 #### Where wrapping applies
 
@@ -344,6 +345,7 @@ Wrapping applies to the content as it is presented to the recipient agent's mode
 - The stored or returned message keeps `payload` and the signed envelope fields exactly as signed ([04 - Messages](04-messages.md#stored-message-format)), so the recipient can still verify the signature. A wrapped `payload` no longer hashes to the signed `payload_hash`, and could not be told apart from a forgery.
 - The receiver records the trust level in the message's `security` metadata (`trust_level`; `local.security.trust` in older stores).
 - A client or agent runtime that presents a stored message's content to a model MUST wrap it as above when its trust level is `external` or `untrusted`. A client that verifies the signature itself MAY classify the message itself (see [Trust Level Algorithm](#trust-level-algorithm)).
+- "Same tenant" compares the provider and the tenant together. A tenant of the same name at another provider is a stranger.
 - The trust level follows the signature check and the tenant, never the route a message took or whether a sender key happened to be available locally. A verified message from another host in the same tenant is `verified`, and is not wrapped ([06a - Local Networks](06a-local-networks.md#trust-model)).
 
 ### Prompt Injection Defense

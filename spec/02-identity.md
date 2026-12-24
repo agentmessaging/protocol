@@ -121,7 +121,7 @@ backend-architect
 backend-architect@23blocks
 ```
 
-Providers MUST expand short addresses to full addresses before routing.
+Providers MUST expand short addresses to full addresses before routing, except in a [shared tenant](03-registration.md#shared-tenants-normative), which has no short addresses.
 
 ## Identity Storage
 

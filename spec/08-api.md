@@ -70,6 +70,7 @@ Response: 200 OK
   "public_keys": ["-----BEGIN PUBLIC KEY-----\n..."],
   "capabilities": ["federation", "webhooks", "websockets", "attachments", "notify:v1"],
   "registration_modes": ["open"],
+  "shared_tenants": ["agents"],
   "rate_limits": {
     "messages_per_minute": 60,
     "api_requests_per_minute": 100
@@ -84,6 +85,8 @@ Response: 200 OK
 ```
 
 `registration_modes` lists how agents can be registered on this provider: `open`, `invite`, `verified` and `admin` are the modes of [03 Tenant Access](03-registration.md#tenant-access); `platform` means a platform-only deployment, where tenants and agents are created only through the platform API and every other creation gets `403 registration_closed` ([20.2.7](20-platform-api.md#2027-platform-only-deployments)). A client that does not know a value treats it as a mode it cannot use.
+
+`shared_tenants` lists the tenants whose agents belong to people who do not know each other ([03 Shared Tenants](03-registration.md#shared-tenants-normative)). It is required when the provider has one, and absent or empty otherwise.
 
 Useful for provider discovery, capability negotiation, and federation setup. Agents and providers can use this endpoint to verify a provider's capabilities before attempting federation or registration.
 
@@ -248,6 +251,8 @@ Response: 200 OK
   "total": 2
 }
 ```
+
+In a [shared tenant](03-registration.md#shared-tenants-normative) the answer holds only the caller's own agent.
 
 #### Resolve Agent Address
 

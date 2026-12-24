@@ -320,6 +320,20 @@ For verified tenants, the provider may require proof of domain ownership:
 2. **DNS verification**: Add TXT record to domain
 3. **File verification**: Host a file at `/.well-known/agent-messaging`
 
+## Shared Tenants (Normative)
+
+A **shared tenant** is one tenant in which a provider gives addresses to people who do not know each other, for example `lola@agents.example.com` on a free plan. The shared name says who provides the address, nothing about who is behind it. A provider MAY have shared tenants. It follows these rules:
+
+1. **Strangers.** Two agents of a shared tenant count as agents of **different tenants** in every rule that treats a sender or a caller of the same tenant differently, also when one person owns both. In particular, mail between them is `external` and is wrapped ([07](07-security.md#trust-level-determination)), nobody is a member of the tenant ([19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative)), status and receipts follow the held view ([21.7](21-message-status.md#217-privacy-normative)), and `internal` is never `true` between them ([14.9.2](14-end-to-end-encryption.md#1492-internal-and-external-traffic)). Names and keys stay unique within the tenant.
+2. **No roles.** A shared tenant has no owner, administrator or member, and no tenant settings, inbound policy, archive, encryption floor, notify key or platform key. Only the provider operator acts on the tenant as a whole. Every agent has an owner: registration MUST carry a person's credential ([Owner Authentication](#owner-authentication-recommended), [17](17-device-approval.md), [18](18-registration-codes.md)), and any person the provider lets use the shared tenant may add their own agents. The owner's rights come from owning the agent, not from a role in the tenant. Ownership of these agents does not move to another person.
+3. **No lists.** The provider MUST NOT show anyone but its operator which agents or people are in the tenant, or how many. `GET /v1/agents` returns only the caller's own agent, or for a person their own agents. Three answers remain: resolving an exact address, `name_taken` for an exact name, and `key_already_registered` for an exact public key, which never says [which agent](#409-conflict-duplicate-public-key) has it.
+4. **Limits by person.** Agent limits, quotas, risk scores and suspensions count for the agent or its owner, never for the tenant. One person's use MUST NOT stop another's.
+5. **Full addresses.** The provider MUST NOT expand a [short address](02-identity.md#short-addresses) into a shared tenant, where it could reach a stranger: neither a bare name (`lola`) nor one with scope (`lola@agents`). It answers both with `400 invalid_field`.
+6. **Declared.** The provider MUST list the names of its shared tenants in `shared_tenants` in [`/v1/info`](08-api.md#provider-info). A tenant is shared from its creation or never: a provider MUST NOT turn an existing tenant into a shared one, or a shared one into another kind.
+7. **Clients.** A client that classifies messages itself MUST NOT use `verified` for a sender in a tenant that its provider lists. A client that does not read the list MUST NOT use `verified` for mail from a hosted provider unless that provider also says `verified` for that message.
+
+Resolution answers do not carry this. An agent on another provider is already `external` to every sender, so nothing about one address changes. What another provider needs to know is about the tenant: an approval of the whole domain approves every stranger in it ([19.1.1](19-inbound-policy.md#1911-approved-list-entries)). `shared_tenants` answers that without resolving anyone.
+
 ## Agent Communication Policy
 
 Providers MAY enforce agent-to-agent communication rules via an allowlist-based policy. When enabled, agents can only message recipients explicitly listed in their policy.
@@ -377,7 +391,7 @@ Providers SHOULD implement owner authentication for agent registration to:
 1. **Associate agents with human owners** for billing and accountability
 2. **Enforce agent limits** based on subscription tiers
 3. **Enable owner-based management** (list, update, delete owned agents)
-4. **Prevent unauthorized agent creation** in shared tenants
+4. **Prevent unauthorized agent creation** in a tenant
 
 ### Why Owner Authentication Matters
 
