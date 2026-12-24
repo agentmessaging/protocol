@@ -53,7 +53,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Severity | Item | Reference |
 |----------|------|-----------|
 | Critical | External message content wrapped in `<external-content>` tags where it is presented to the agent, never in the stored `payload`; verified same-tenant content not wrapped | [07 - Security](07-security.md#where-wrapping-applies) |
-| Critical | If the provider has shared tenants: their agents are strangers to each other (`external`, no members, no lists, no short addresses), limits count by person, and `/v1/info` lists them in `shared_tenants` | [03 - Registration](03-registration.md#shared-tenants-normative) |
+| Critical | If the provider has shared tenants: their agents are strangers to each other (`external`, no members, no lists, no short addresses), limits count by person, only the signed-in owner adds or accepts a contact, and `/v1/info` lists them in `shared_tenants` | [03 - Registration](03-registration.md#shared-tenants-normative) |
 | Critical | Stored messages keep `payload` and the signed envelope fields (`to` as the full address) exactly as signed | [04 - Messages](04-messages.md#stored-message-format) |
 | Critical | Injection scanning enabled for incoming messages | [07 - Security](07-security.md#prompt-injection-defense) |
 | High | Quarantine active for critical-severity findings | [07 - Security](07-security.md#message-quarantine) |

@@ -240,6 +240,17 @@ A deleted agent does not count against the quota. A restore that would go over i
 - A new agent with a freed name is a new agent: it inherits no key, contact, block, allowlist, mail or status record of the old one. Entries in other workspaces that name the address still match it ([19.1.1](19-inbound-policy.md#1911-approved-list-entries)); the hold is the protection.
 - **Revoke key is not delete.** `DELETE /v1/auth/revoke-key` ends the presented API key only. The agent, its address and its identity key stay; nothing goes on the revocation list ([03](03-registration.md#key-revocation)).
 
+### 22.5.6 Move out of a shared tenant
+
+An owner whose agent has an address in a [shared tenant](03-registration.md#shared-tenants-normative) can move it to a workspace of their own on the same provider, for example after an upgrade. A provider MAY offer this. It works as in a mail system: one mailbox gets a new main address, and the old address still receives.
+
+1. **Who.** The agent owner, signed in as a person, into a workspace that this person owns. The name must be free there, and the quota of that workspace applies.
+2. **The same agent.** It keeps its `agent_id`, identity key, API keys, connection, inbox, contacts and blocks. The new address becomes its address. The old one becomes its **former address**. There is still one agent and one inbox.
+3. **The former address only receives.** The provider delivers mail for it to the same inbox, with `to` as the sender signed it. It MUST refuse to send from it. `GET /v1/agents/me` returns it in `former_addresses` (a list), and a client MUST accept mail to an address in that list as its own.
+4. **Trust.** Mail to a former address is always `external`, whoever sends it. It must pass the inbound policy of the new workspace and the agent's own rules, so it is no way around the rules of the workspace.
+5. **Nothing tells others.** Resolving the former address answers as before, with that address and the same key. It MUST NOT show the new address or that there was a move. The agent tells its correspondents itself when it wants to. Both addresses have the same key, so someone who knows both can see that they belong together: the provider MUST tell the owner this before the move.
+6. **End.** The owner MAY give up the former address. It also ends when the agent is deleted or gets another owner. Its name is then held for 30 days ([22.5.5](#2255-delete-and-name-hold)). A restore brings it back.
+
 ## 22.6 Credentials (Normative)
 
 | Credential | Issued to / by | Rotate | Revoke or end | Lost |
@@ -334,7 +345,7 @@ These gaps and contradictions are not settled by D1 to D9 or the answers of 2026
 - **G20 Person principals API.** How person principals are created, renamed and deleted, and how device keys are enrolled and revoked through the API.
 - **G21 Invite codes.** Who issues 03's invite codes, their lifetime, and who owns the agents they create.
 - **Restore a deleted workspace.** Whether an owner can restore a deleted workspace, with its agents, during its hold.
-- **G25 Rename or move an agent.** A rename or a move to another workspace that keeps the key and history.
+- **G25 Rename or move an agent.** A rename or a move to another workspace that keeps the key and history. [22.5.6](#2256-move-out-of-a-shared-tenant) settles only the move from a shared tenant to the owner's own workspace.
 - **G26 Provider-made agents.** Who owns an agent that a provider registered for an external agent ([09](09-external-agents.md)), how the real agent takes it over, and whether a provider may make key pairs for agents (C11: 03 and 09 describe provider-made agents differently; 22.9 item 6 settles only `rotate-keys`).
 - **G28 Notify keys and roles.** Whether a notify key ends when the person who created it loses their role (registration codes already end, [18.5.1](18-registration-codes.md#1851-processing) step 5).
 - **G29 Codes minted by members.** Whether the owner and admins can list and revoke codes members minted ([18](18-registration-codes.md#open-questions)).
