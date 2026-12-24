@@ -193,6 +193,8 @@ Response: 200 OK
 }
 ```
 
+`former_addresses` (a list of addresses) is present when the agent moved and an old address still receives ([22.5.6](22-agent-lifecycle.md#2256-move-out-of-a-shared-tenant)). Only this answer and the owner's own pages show it.
+
 #### Update Agent
 
 ```http

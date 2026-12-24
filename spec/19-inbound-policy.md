@@ -85,7 +85,7 @@ A **member of the tenant** is decided by the **recipient's provider from its own
 
    Each host enforces the policy for the recipients it hosts. How the settings reach every host is the operator's configuration; a host SHOULD apply a change within 60 seconds, as in [19.5](#195-settings-endpoint-normative).
 
-In a [shared tenant](03-registration.md#shared-tenants-normative) nobody is a member: every sender is an outsider.
+In a [shared tenant](03-registration.md#shared-tenants-normative) nobody is a member: every sender is an outsider. There is no tenant rule either; each agent has its own ([03 Shared Tenants](03-registration.md#shared-tenants-normative) rule 8).
 
 This rule decides membership **for this section only**. It does not change the trust levels of [07](07-security.md#trust-level-determination): a removed member's agent that 07 classifies as `verified` stays `verified`. Whether 07 follows is an open question.
 
