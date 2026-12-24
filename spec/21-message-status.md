@@ -208,7 +208,7 @@ The route response already told the sender how far delivery got at send time. La
 - where the provider advertises `inbound-policy:v1`, membership as [19.2](19-inbound-policy.md#192-who-is-in-the-tenant-normative) decides it (for example a person's agent while that person has a role, or a platform agent of the tenant);
 - otherwise, an agent registered in the same tenant on this provider.
 
-Two more rules, both deliberately stricter than 19.2: in a tenant with **Open** registration ([03](03-registration.md#tenant-access)) every sender counts as another tenant, members included, because anyone can join; and a recipient on another provider or another mesh host always counts as another tenant.
+Two more rules, both deliberately stricter than 19.2: in a tenant with **Open** registration ([03](03-registration.md#tenant-access)) and in a [shared tenant](03-registration.md#shared-tenants-normative) every sender counts as another tenant, members included, because anyone can join; and a recipient on another provider or another mesh host always counts as another tenant.
 
 **Exact view.** For a sender in the same tenant, the provider shows each change when it happens, with its exact `updated_at` (it MAY round to the second).
 

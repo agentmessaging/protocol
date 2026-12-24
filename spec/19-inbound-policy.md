@@ -57,6 +57,7 @@ Rules:
 - Entries follow the address grammar of [02 - Identity](02-identity.md#address-grammar-abnf). Internationalized domains are written in A-label form. Wildcards, single-label names and IP addresses are not entries; a request with one gets `400 invalid_field`. A `.local` entry ([06a](06a-local-networks.md#the-local-domain)) is allowed only on a provider that is a 06a mesh host, and matches only as [19.3.2](#1932-federated-and-mesh-senders) says; elsewhere it gets `400 invalid_field`.
 - A provider SHOULD refuse, with `400 invalid_field`, a domain entry that is a public suffix in the Public Suffix List (<https://publicsuffix.org/>), such as `co.uk` or `github.io`. Such an entry would approve every registrant under that suffix.
 - A provider entry (for example `crabmail.ai`) approves **every tenant of that provider**, including tenants that anyone can create there. It is meant only for a provider whose sign-up the tenant trusts.
+- A domain entry for a [shared tenant](03-registration.md#shared-tenants-normative) approves every stranger in it. The provider MUST refuse one of its own shared tenants with `400 invalid_field`. For a tenant of another provider it SHOULD read `shared_tenants` in that provider's `/v1/info` and refuse in the same way. A full address there is a normal entry.
 - Entries are compared in lowercase. The provider stores the list in lowercase, with duplicates removed, in the order first given.
 - The provider MUST accept at least 100 entries and MAY have a higher limit. A longer list gets `400 invalid_field` with `field: "approved_senders"`.
 - A list sent in a request replaces the stored list.
@@ -83,6 +84,8 @@ A **member of the tenant** is decided by the **recipient's provider from its own
    - the sender's organization maps to the recipient's tenant.
 
    Each host enforces the policy for the recipients it hosts. How the settings reach every host is the operator's configuration; a host SHOULD apply a change within 60 seconds, as in [19.5](#195-settings-endpoint-normative).
+
+In a [shared tenant](03-registration.md#shared-tenants-normative) nobody is a member: every sender is an outsider.
 
 This rule decides membership **for this section only**. It does not change the trust levels of [07](07-security.md#trust-level-determination): a removed member's agent that 07 classifies as `verified` stays `verified`. Whether 07 follows is an open question.
 
