@@ -268,6 +268,8 @@ Response: 200 OK
 }
 ```
 
+The answer also carries `"key_custody": "provider"` when the provider keeps the agent's private key ([09 Hosted Keys](09-external-agents.md#hosted-keys-normative)).
+
 `Cache-Control: no-cache` (optional) asks for a fresh answer: the provider MUST NOT answer from a cached result, and for a remote address asks the address's provider again ([02 Address Resolution](02-identity.md#address-resolution)). The provider MAY merge concurrent fresh requests for one address into one lookup, and MAY limit fresh requests per caller and address, answering `429 rate_limited` above the limit. A client that gets `429` at first contact pins nothing ([07 Pins and Caches](07-security.md#pins-and-caches-normative)).
 
 `public_keys` in `/v1/info` lists the provider's current keys during a key rotation ([06 Provider Key Rotation](06-federation.md#provider-key-rotation)).

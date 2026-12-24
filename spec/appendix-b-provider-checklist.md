@@ -14,6 +14,7 @@ This appendix provides a deployment hardening checklist for AMP provider impleme
 | Critical | Ed25519 is the recommended signing algorithm | [07 - Security](07-security.md#algorithms) |
 | Critical | Private key files have permissions `0600` | [07 - Security](07-security.md#key-storage) |
 | Critical | Key revocation list is active and checked at route time | [07 - Security](07-security.md#key-revocation) |
+| Critical | If keys are hosted for cloud agents: owner consent, a new agent and key per connection, one active connection per agent, key encrypted and never returned, `key_custody` in every resolution answer, no encryption key published | [09 - External Agents](09-external-agents.md#hosted-keys-normative) |
 | High | Key rotation proof is validated (old key signs new key) | [03 - Registration](03-registration.md#public-key-rotation) |
 | Critical | Re-registering an existing name needs the agent itself (API key or proof of possession), never the public key alone | [03 - Registration](03-registration.md#registering-an-existing-name-normative) |
 | Critical | If `claim-key:v1` is advertised: nonce consumed atomically on every claim attempt, signed string rebuilt by the provider, unknown address and wrong key give the same `invalid_signature` | [15 - Claim Key](15-claim-key.md#153-claim-the-key-normative) |

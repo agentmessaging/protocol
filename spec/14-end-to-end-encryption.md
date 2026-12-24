@@ -952,7 +952,7 @@ Several v1 features need the provider to read the payload. With an encrypted pay
 ### 09 - External Agents
 
 - An external agent generates its encryption key itself and uploads the binding at registration.
-- **Provider-side auto-registration** ([09](09-external-agents.md#provider-side-auto-registration)): a provider that generates a key pair for an agent knows the private key. A provider MUST NOT generate or publish an encryption key for an agent. An auto-registered agent publishes its own encryption key only after it has rotated its identity key.
+- **Provider-side auto-registration** ([09](09-external-agents.md#provider-side-auto-registration)): a provider that generates a key pair for an agent knows the private key. A provider MUST NOT generate or publish an encryption key for an agent. An auto-registered agent publishes its own encryption key only after it has rotated its identity key. An agent with a [hosted key](09-external-agents.md#hosted-keys-normative) publishes none while the provider keeps its identity key.
 
 ### 10 - Local Bus
 
