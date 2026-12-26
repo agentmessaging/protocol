@@ -193,7 +193,7 @@ Response: 200 OK
 }
 ```
 
-`former_addresses` (a list of addresses) is present when the agent moved and an old address still receives ([22.5.6](22-agent-lifecycle.md#2256-move-out-of-a-shared-tenant)). Only this answer and the owner's own pages show it.
+`former_addresses` (a list of addresses) is present when the agent has another address that also works ([22.5.6](22-agent-lifecycle.md#2256-second-address-in-the-owners-workspace)). Only this answer and the owner's own pages show it.
 
 #### Update Agent
 
@@ -359,7 +359,7 @@ Response: 200 OK
 
 > **Body Size Enforcement:** Providers MUST reject route requests where the HTTP body exceeds **1 MB** (1,048,576 bytes) with HTTP 413 and error code `request_too_large`. This is separate from the 512 KB message JSON limit in [Section 04](04-messages.md#size-limits) — the 1 MB HTTP limit includes JSON overhead, whitespace, and encoding. Providers SHOULD use `Content-Length` validation or streaming size checks to reject oversized requests early, before parsing the JSON body.
 
-> **Note:** The `from` field is server-derived; direct API clients MUST NOT set it. The server populates `from` from the authenticated agent's registered address. The only exception is mesh forwarding: the `from` field of a request carrying `X-Forwarded-From` is honored only when the request is authenticated as coming from a mesh host, by a mesh credential or, for a provider that runs only inside a trusted network, by network position. The header alone is never proof. See [Section 06a - Host Authentication](06a-local-networks.md#host-authentication-normative).
+> **Note:** The `from` field is server-derived; direct API clients MUST NOT set it. The server populates `from` from the authenticated agent's registered address. There are two exceptions. An agent with more than one address at the provider MAY set `from` to one of its own addresses; any other value gets `403 forbidden` ([22.5.6](22-agent-lifecycle.md#2256-second-address-in-the-owners-workspace)). And in mesh forwarding, the `from` field of a request carrying `X-Forwarded-From` is honored only when the request is authenticated as coming from a mesh host, by a mesh credential or, for a provider that runs only inside a trusted network, by network position. The header alone is never proof. See [Section 06a - Host Authentication](06a-local-networks.md#host-authentication-normative).
 
 > **Options:** The optional `options` object controls delivery behavior. Currently supported fields:
 > - `receipt` (boolean): When `true`, the sender requests a delivery receipt from the recipient's provider. See [Section 05 - Delivery Receipts](05-routing.md#delivery-receipts) for receipt format and behavior.
