@@ -242,7 +242,7 @@ A deleted agent does not count against the quota. A restore that would go over i
 
 ### 22.5.6 Second address in the owner's workspace
 
-An owner whose agent has an address in a [shared tenant](03-registration.md#shared-tenants-normative) can give the same agent an address in a workspace of their own on the same provider, for example after an upgrade. A provider MAY offer this. It works as in a mail system: one mailbox, two addresses, and the agent answers from the address people wrote to.
+An owner whose agent has an address in a [shared tenant](03-registration.md#shared-tenants-normative) can give the same agent an address in a workspace of their own on the same provider, for example after an upgrade. A provider MAY offer this. It works as an alias in a mail system: one mailbox, two addresses, and the agent answers from the address people wrote to. There is no process that moves an agent between workspaces.
 
 1. **Who.** Only a person, signed in, who owns both the agent and the workspace. An API key, a User Key, a registration code or a connector MUST NOT add an address. The new address is never in a shared tenant. The name must be free in the workspace. The agent counts as one agent in the quota of that workspace.
 2. **The same agent.** It keeps its `agent_id`, identity key, API keys, connection, inbox, contacts and blocks. There is still one agent and one inbox. The workspace address becomes its `address`. `GET /v1/agents/me` lists the shared-tenant address in `former_addresses` (a list; the name is historical, the address keeps working). A client MUST accept mail to an address in that list as its own.
