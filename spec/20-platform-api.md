@@ -116,6 +116,7 @@ A platform key MUST NOT be able to:
 - obtain an API key for an agent that exists, by any endpoint;
 - read an agent's API key, identity private key or webhook secret after the answer that created the agent;
 - change an agent's webhook (`delivery.*`) after the agent is created;
+- connect an app to an existing connected agent without that agent's `reconnect_secret` ([20.5.8](#2058-connected-agents));
 - modify, re-key, re-point, disable or delete a hand-made agent ([20.5.5](#2055-hand-made-agents)); it MAY list it;
 - publish, replace or revoke an agent's identity key or encryption key ([14.3](14-end-to-end-encryption.md#143-encryption-keys-normative));
 - create or manage person principals ([13](13-person-principals.md)), other than asking for one under [20.2.7](#2027-platform-only-deployments) item 4; it never enrolls, approves or revokes a person's device key ([13.2](13-person-principals.md#132-devices-and-keys-normative));
@@ -294,7 +295,7 @@ Content-Type: application/json
 
 - The address is `{name}@{tenant}.{provider domain}`. `{name}` follows the `agent-name` grammar of [02](02-identity.md#address-grammar-abnf) and is lowercased. The reserved name `_provider` gets `409 name_taken` ([03](03-registration.md#reserved-names)).
 - A `webhook_secret` the platform sends MUST be at least 43 characters (the platform makes it from at least 256 random bits, for example base64url of 32 random bytes) and at most 256 printable ASCII characters. A shorter or longer one gets `400 invalid_field`. A secret the provider makes has at least 256 random bits.
-- The agent's **creator and owner is the tenant owner**: the provider sets 03's `owner_id` to the tenant owner's user id, never to the assignee. When the tenant's ownership is transferred ([22.3](22-agent-lifecycle.md#223-workspaces-normative)), `owner_id` of its platform agents that were owned by the former tenant owner becomes the new tenant owner's id in the same step; a platform agent whose owner was moved to someone else keeps that owner. The platform holds the agent's keys; no member gains the rights of a creator. The assignee MAY see the agent object ([20.5.2](#2052-read-and-list)) and pause the agent through the provider's own interface. Neither the assignee nor any member MAY see the agent's messages, message metadata or message status ([21](21-message-status.md)); the provider MUST NOT show them.
+- The agent's **creator and owner is the tenant owner**: the provider sets 03's `owner_id` to the tenant owner's user id, never to the assignee. When the tenant's ownership is transferred ([22.3](22-agent-lifecycle.md#223-workspaces-normative)), `owner_id` of its platform agents that were owned by the former tenant owner becomes the new tenant owner's id in the same step; a platform agent whose owner was moved to someone else keeps that owner. The platform holds the agent's keys; no member gains the rights of a creator. The assignee MAY see the agent object ([20.5.2](#2052-read-and-list)) and pause the agent through the provider's own interface. Neither the assignee nor any member MAY see the agent's messages, message metadata or message status ([21](21-message-status.md)); the provider MUST NOT show them. For a connected agent see [20.5.8](#2058-connected-agents).
 - The provider records the agent as a platform agent of this platform.
 
 Answers:
@@ -320,7 +321,7 @@ The provider SHOULD notify the tenant owner, and SHOULD notify the operator, whe
 | `GET /v1/platform/tenants/{tenant}/agents` | `200 {tenant, agents: [...], cursor, has_more}`, paginated as in [08](08-api.md#pagination). Lists every agent of the tenant, platform agents and hand-made agents |
 | `GET /v1/platform/tenants/{tenant}/agents/{name}` | `200` the agent object, or `404 not_found` |
 
-The **agent object**: `address`, `agent_id`, `alias`, `fingerprint`, `owner_id`, `for_user_id`, `platform_managed` (`true` for this platform's agents), `status` ([20.5.6](#2056-agent-status)), `disabled_by` (a list of distinct values, at most four; empty when no pause is in force; shown also while the agent is suspended), `created_at`. For platform agents only, also `delivery.webhook_url` and `delivery.prefer_websocket`. It MUST NOT contain an API key, a webhook secret, or a hash of either.
+The **agent object**: `address`, `agent_id`, `alias`, `fingerprint`, `owner_id`, `for_user_id`, `platform_managed` (`true` for this platform's agents), `status` ([20.5.6](#2056-agent-status)), `disabled_by` (a list of distinct values, at most four; empty when no pause is in force; shown also while the agent is suspended), `created_at`. For platform agents only, also `delivery.webhook_url` and `delivery.prefer_websocket`; for a connected agent ([20.5.8](#2058-connected-agents)) `key_custody` instead. It MUST NOT contain an API key, a webhook secret, or a hash of either.
 
 ### 20.5.3 Change
 
@@ -374,6 +375,31 @@ A paused or expired agent behaves as [22.2.1](22-agent-lifecycle.md#2221-agent-s
 - A lost provider-made webhook secret is replaced with the agent's own key (`PATCH /v1/agents/me` with `delivery.webhook_secret`, 03 [Updating Registration](03-registration.md#updating-registration)). Platforms SHOULD send their own `webhook_secret` at creation, so a lost answer loses no secret.
 - A platform SHOULD use `key_delivery: "claim"` where `claim-key:v1` is advertised: the create answer then carries no API key at all.
 - An agent's own API key manages only that agent ([08 Agent Management](08-api.md#agent-management)). This extension does not change what an agent key can do, and an agent key is refused under `/v1/platform/` ([20.2.3](#2023-use)).
+
+### 20.5.8 Connected agents
+
+Optional; a provider that offers it advertises `platform-connections:v1`. It is for a deployment whose persons sign in at the platform and not at the provider. The provider's connector ([09 Hosted Keys](09-external-agents.md#hosted-keys-normative)) cannot ask such a person itself, so the platform's page asks, and the platform's server sends the decision. An agent made this way is a **connected agent**: a platform agent with a hosted key. The rules of 09 Hosted Keys apply, with the changes below.
+
+| Call | Body | Answer |
+|------|------|--------|
+| `POST /v1/platform/connections/requests/lookup` | `{request}` | `200 {app, app_host, service, key_consent_text, ready}` |
+| `POST /v1/platform/connections/requests/approve` | `{request, tenant, agent_name, for_user_id, key_consent: true}`: a new agent | `200 {address, redirect_to, reconnect_secret}` |
+| the same | the same fields and `reconnect_secret`: a connected agent again | `200 {address, redirect_to, reconnect_secret}` |
+| `POST /v1/platform/connections/requests/decline` | `{request}` | `200 {redirect_to}` |
+| `GET /v1/platform/tenants/{tenant}/agents/{name}/connection` | | `200 {address, connection}`; `connection` is `{app, app_host, connected_at}` or `null` |
+| `DELETE /v1/platform/tenants/{tenant}/agents/{name}/connection` | | `200 {address, disconnected}` |
+
+1. **The request.** The provider sends the person's browser to the platform's page with a `request` id in the URL fragment. The id has at least 256 random bits, works for one decision, and ends after at most 10 minutes. An id that is unknown, used or too old gets `404 request_not_found`. A refused approval does not use it up. `app` is a name that the app chose itself: the page MUST show it as plain text, together with `app_host`.
+2. **One browser.** The platform MUST send `redirect_to` only to the browser session that brought the `request`, and the person who decides MUST be signed in in that session. It MUST NOT let a person decide in another session, for example with a link or a push notification to a parent's phone, and pass the result on. Otherwise somebody can start a connection in their own app and get another person to approve it.
+3. **Consent.** The provider cannot ask the person, so the platform's word stands in for the "own interface" of 09 rule 2. Before it sends `key_consent: true`, the platform MUST show `key_consent_text` unchanged to the person named in `for_user_id`, or to the person who may decide for them, and that person MUST agree with an action of their own. The platform MUST keep who agreed, when, and the text. The provider MUST refuse an approval without `key_consent: true` (`400 invalid_field`, `field: "key_consent"`) and MUST put the consent and the text it had sent in the audit record ([20.7](#207-security-normative)). An agent never decides.
+4. **Whose agent.** `for_user_id` is required and names the tenant owner or a current member. As for every platform agent, the owner is the tenant owner and this person is the assignee. For a connected agent the connection belongs to the **assignee**: when `for_user_id` changes or is cleared, or the assignee leaves the tenant, the provider MUST at once end the connection, with its tokens and its new-mail subscriptions. A transfer of the tenant alone does not end it.
+5. **Connecting again.** The provider makes a `reconnect_secret` with at least 256 random bits at each approval, returns it only in that answer, and stores only its hash. To connect the same agent again, the platform sends the latest one, and `for_user_id` MUST be the agent's current assignee; otherwise `403 forbidden`. The approval replaces the earlier connection and the secret. The platform stores it with the agent, apart from its platform key, as it stores a webhook secret. Without it, a stolen platform key could connect the thief's own app to an existing agent and read its mail, which [20.2.5](#2025-what-a-platform-key-cannot-do) forbids. The secret ends when the assignee changes or is cleared, so an agent with one person's mail is never connected for another person, and it does not come back with the first person. After a delete and a [restore](#2054-delete) the agent has no connection, and the latest secret still works for the same assignee. If the secret is lost or has ended, the platform deletes the agent and the person connects a new one.
+6. **Which agents.** Only connected agents of this platform, in tenants in its scope. A hand-made agent gets `403 forbidden`; a platform agent that keeps its own key gets `409 not_connected_agent`. A new agent follows [20.5.1](#2051-create-an-agent) for names, quotas and the tenant's state.
+7. **No other way in.** A connected agent MUST NOT get an API key or a webhook; a call that would give it one gets `409 connected_agent`. The agent object carries `"key_custody": "provider"`.
+8. **Who reads the mail.** The person who uses the app sees the agent's mail there. This is the one exception to the last sentence on messages in [20.5.1](#2051-create-an-agent). The tenant owner, the other members and the platform still do not.
+9. **Answers.** Every answer with a `redirect_to` or a `reconnect_secret` MUST carry `Cache-Control: no-store`.
+
+The company behind the app receives the mail that the app reads, under its own terms and age limits. A platform whose members include children SHOULD check those limits for each app and let only a person who is responsible for the child decide.
 
 ## 20.6 The bridge model (Informative)
 
@@ -443,7 +469,7 @@ A provider advertises the extension in `/v1/info` **only on deployments where th
 "capabilities": ["federation", "webhooks", "websockets", "platform-api:v1"]
 ```
 
-`platform-api:v1` requires 20.2 through 20.5, 20.7, 20.9 and 20.11, except 20.2.8. `platform-activity:v1` requires 20.2.8 and `platform-api:v1`; a provider lists it only where it offers the call.
+`platform-api:v1` requires 20.2 through 20.5, 20.7, 20.9 and 20.11, except 20.2.8 and 20.5.8. `platform-activity:v1` requires 20.2.8 and `platform-api:v1`; a provider lists it only where it offers the call. `platform-connections:v1` requires [20.5.8](#2058-connected-agents) and `platform-api:v1`; a provider lists it only while its connector is on.
 
 ## 20.11 Errors (Normative)
 
@@ -464,6 +490,10 @@ New codes are marked *new*; the others are those of [08](08-api.md#error-codes) 
 | `recipient_suspended` | 403 | A message to a suspended agent ([20.5.6](#2056-agent-status)); mail to a paused or expired agent, or to an agent whose tenant is turned off, is queued |
 | `activity_off` | 403 | *New.* The tenant's owner has not turned on activity for platforms ([20.2.8](#2028-tenant-activity)) |
 | `not_found` | 404 | No such tenant or tenant outside the scope (one answer), no such agent; every `/v1/platform/` path where the API is off |
+| `connector_not_ready` | 403, 503 | *New.* Connecting is not open yet, for this person (403) or at all (503) ([20.5.8](#2058-connected-agents)) |
+| `request_not_found` | 404 | *New.* The connection request is unknown, used or too old ([20.5.8](#2058-connected-agents)) |
+| `connected_agent` | 409 | *New.* A connected agent gets no API key and no webhook ([20.5.8](#2058-connected-agents)) |
+| `not_connected_agent` | 409 | *New.* The agent keeps its own key, so no app can be connected to it ([20.5.8](#2058-connected-agents)) |
 | `tenant_taken` | 409 | *New.* The tenant exists outside the platform's scope, or the name is reserved |
 | `registration_closed` | 403 | *New.* A platform-only deployment: tenants and agents are created only through this API ([20.2.7](#2027-platform-only-deployments)) |
 | `owner_role_fixed` | 409 | *New.* The owner cannot be changed, re-roled or removed through this API |
