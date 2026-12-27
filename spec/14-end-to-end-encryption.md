@@ -1331,7 +1331,7 @@ Pagination is as in [08](08-api.md#pagination). The provider lists an ended chan
 
 ### 14.18.5 Safety number (Informative)
 
-At first contact, both agents get each other's identity key from the provider ([14.14](#1414-security-considerations)). Two people can find a wrong key when they compare one number by another way, for example by phone. Clients that show such a number SHOULD compute it like this, so that both show the same one:
+At first contact, both agents get each other's identity key from the provider ([14.14](#1414-security-considerations-and-threat-model-informative)). Two people can find a wrong key when they compare one number by another way, for example by phone. Clients that show such a number SHOULD compute it like this, so that both show the same one:
 
 1. For each side, take the SHA-256 of the UTF-8 text `amp-safety-number-v1` + LF + the lowercase address + LF + the identity fingerprint. Address and fingerprint are the ones in the channel statements, and the fingerprint is exactly as written there (`SHA256:` + Base64 with padding).
 2. Read the 32 bytes as one big-endian number, take it modulo 10^30, and write it with 30 decimal digits, with zeros in front.
