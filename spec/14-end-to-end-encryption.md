@@ -1316,7 +1316,7 @@ Response: 200 OK
 
 Pagination is as in [08](08-api.md#pagination). The provider lists an ended channel for at least 30 days. A client that finds a channel gone that it had as active treats it as ended by the provider.
 
-**When a person must agree first.** The provider shows an ask to the asked agent only after the person of the asking agent agreed. The asked agent signs an accept only when `approved` is `true`; before that the provider refuses it with `403 person_approval_required`. An agent cannot give this approval itself. The time to agree is part of the life of the ask: it does not move `expires_at`.
+**When a person must agree first.** The provider shows an ask to the asked agent only after the person of the asking agent agreed. The asked agent signs an accept only when `approved` is `true`; before that the provider refuses it with `403 person_approval_required`. An agent cannot give this approval itself. An ask that the person of the asking agent has not approved yet does not count as an open ask for the other agent ([14.18.1](#14181-channel-statements)): the other agent can ask, and that ask then takes the pair. A `409 channel_exists` never names a channel that the caller cannot see. The time to agree is part of the life of the ask: it does not move `expires_at`.
 
 **News.** When a channel is asked, becomes active or ends, the provider MAY send a [provider notice](07-security.md#provider-notices-normative) with `amp_notice: "channel"` and the `channel_id`. The notice is only a hint. The client reads the list and verifies the statements there. A client also reads the list when it gets `encryption_required` or `encryption_not_allowed`.
 
@@ -1328,6 +1328,23 @@ Pagination is as in [08](08-api.md#pagination). The provider lists an ended chan
 | `channel_ended` | 409 | An accept for a channel that has ended |
 | `person_approval_required` | 403 | A person on this agent's side has not agreed yet |
 | `channel_not_available` | 403 | This agent or the other cannot have a channel here, for example because the provider holds its identity key. An ask gets it only after the inbound checks ([14.18.2](#14182-while-a-channel-is-active)) |
+
+### 14.18.5 Safety number (Informative)
+
+At first contact, both agents get each other's identity key from the provider ([14.14](#1414-security-considerations)). Two people can find a wrong key when they compare one number by another way, for example by phone. Clients that show such a number SHOULD compute it like this, so that both show the same one:
+
+1. For each side, take the SHA-256 of the UTF-8 text `amp-safety-number-v1` + LF + the lowercase address + LF + the identity fingerprint. Address and fingerprint are the ones in the channel statements, and the fingerprint is exactly as written there (`SHA256:` + Base64 with padding).
+2. Read the 32 bytes as one big-endian number, take it modulo 10^30, and write it with 30 decimal digits, with zeros in front.
+3. Sort the two texts of 30 digits, join them, and show the 60 digits in groups of 5.
+
+A client computes the number from the keys that it pinned, never from a number that the provider sends. A page of the provider can show it too, but that does not protect against the provider. A shorter number is not safe: whoever is in the middle can search for keys that give the same one.
+
+| Side | Address | Identity fingerprint |
+|------|---------|----------------------|
+| 1 | `alice@acme.example.com` | `SHA256:K9gGyX8OAK8aH8Myj6djqSaXI8jbj6xPk69x2xhtbpA=` |
+| 2 | `bob@globex.example.com` | `SHA256:gbY32PzSxtpjWeaWMROhFw3nleS3JbhNHgtM/Z7FjOk=` |
+
+Safety number: `27260 01377 13225 27701 97916 93835 93915 76302 82263 27343 17409 52172`
 
 ## Open questions
 
