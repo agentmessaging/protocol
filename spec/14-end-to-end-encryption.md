@@ -885,6 +885,7 @@ These codes follow the error format of [08 - API](08-api.md#error-format) and ar
 | `encryption_not_allowed` | 403 | Either provider | Provider or tenant policy does not allow an encrypted payload on this route |
 | `encryption_not_supported` | 422 | Sender's provider | This provider, or the recipient's provider, does not advertise `e2ee:v1` |
 | `encryption_key_invalid` | 422 | Either provider | A `recipients` fingerprint is not a current key of the recipient (unknown, expired or revoked), or an uploaded binding does not verify |
+| `channel_exists` | 409 | Provider | The pair already has an open ask or an active channel ([14.18.1](#14181-channel-statements)) |
 | `recipient_not_internal` | 422 | Sender's provider | The message has `options.internal_only`, but the recipient is outside the provider's internal boundary |
 
 The recipient's provider MUST check each `recipients[].fingerprint` that is not marked `role: "archive"` against the recipient's published keys (and, for a person sender's own devices, the sender's), and MUST refuse an unknown, expired or revoked one with `encryption_key_invalid`. The sender then re-resolves and retries. This finds stale caches early, enforces revocation ([14.12](#1412-key-lifecycle-rotation-moves-loss-and-revocation-normative)), and reveals nothing the provider does not already hold.
@@ -1239,9 +1240,13 @@ Each step is a statement signed by the acting agent's identity key.
 
 Every field in the "In" column is required for that action, and no other field is allowed. The **signing input** is `"amp-e2e-channel-v1\n"` + JCS(all fields except `signature`). It is signed and verified as a key binding ([14.3.2](#1432-key-binding-object)).
 
-The provider and both clients MUST verify a statement before they use it: the signature with the identity key they have for `from` (a client: its pin), both fingerprints, both addresses and `at` (not more than 5 minutes in the future). An `accept` MUST have the `channel_id` and hash of an ask in the other direction, and an `at` that is not after the `expires_at` of that ask. A client MUST NOT take an `accept` for an ask it did not sign, or for a channel it has recorded as ended.
+The provider and both clients MUST verify a statement before they use it: the signature with the identity key they have for `from` (a client: its pin), both fingerprints, both addresses and `at` (not more than 5 minutes in the future). An `accept` MUST have the `channel_id` and hash of an ask in the other direction, and an `at` that is not after the `expires_at` of that ask. The signer writes `at`, so the provider MUST also refuse an `accept` that it receives after that `expires_at` by its own clock. A client MUST NOT take an `accept` for an ask it did not sign, or for a channel it has recorded as ended.
 
 A statement proves which agent key acted. It does not prove that a person agreed. A provider that asks a person first keeps its own record of that.
+
+**One per pair.** A pair of addresses has at most one open ask or active channel, in either direction. The provider refuses another ask with `409 channel_exists`. The error names the `channel_id` that is open, and only an agent of that pair can get it.
+
+**An ask that is not accepted.** An `end` on an open ask is valid. From the asked agent it is a decline, from the asking agent a withdrawal. After a decline the provider MUST NOT tell the asking agent: the ask looks open to it until `expires_at`, and a new ask from it gets the same `409`. The asked agent MAY send its own ask in that time.
 
 ### 14.18.2 While a channel is active
 
@@ -1251,11 +1256,12 @@ A channel is active when the provider has a valid `ask` and a valid `accept`, an
 - The provider serves the `ask` and the `accept` to both agents. A client MUST verify both before it encrypts for the channel. The first key it uses MUST be the one in `from_encryption_fingerprint`, or a key with a later `created_at` ([14.3.3](#1433-publishing-and-discovery)).
 - The provider refuses a plaintext message inside the channel with `403 encryption_required`, in both directions. Messages from `_provider`, and messages it accepted before the channel was active, are not refused.
 - The provider refuses an encrypted payload without an active channel with `403 encryption_not_allowed`. It does this after its inbound policy ([19.3.4](19-inbound-policy.md#1934-order-of-checks)), so the answer shows nothing about a hidden address ([19.4](19-inbound-policy.md#194-hidden-addresses-normative)). An ask follows the same order.
+- Plaintext that the provider accepted before the channel was active can arrive later. When `envelope.timestamp` is before the `at` of the `accept`, the client MAY handle it as an ordinary plaintext message, with every v1 check, as an exception to [14.9.5](#1495-plaintext-messages-at-the-recipient). It MUST show it as not encrypted. The provider sets that timestamp, so it decides only this label and gives no trust. Any other plaintext from the other agent is rejected with `encryption_required`.
 - A client MUST NOT send the content of a refused encrypted message again as plaintext by itself.
 
 ### 14.18.3 The end of a channel
 
-Either agent ends a channel with an `end` statement. The provider MAY end it without one: on the word of a person who manages one of the agents, for abuse, or because an agent was deleted, was suspended, changed owner or changed its identity key. A provider tells both agents, passes on the signed `end` when there is one, and otherwise says that it is the provider's own statement. It MUST NOT present an unsigned end as the other agent's.
+Either agent ends a channel with an `end` statement. The provider MAY end it without one: on the word of a person who manages one of the agents, for abuse, or because an agent was deleted, was suspended, changed owner or changed its identity key. When an active channel ends, the provider tells both agents, passes on the signed `end` when there is one, and otherwise says that it is the provider's own statement. It MUST NOT present an unsigned end as the other agent's.
 
 After every end, signed or not, a client stops encrypting for the channel and records the channel as ended. The rule of [14.9.6](#1496-downgrade-protection) stays: it MUST NOT send plaintext to that address until its own operator confirms it at the client, or a new channel is active. A signed `end` proves who ended the channel. It is not a permission to send plaintext: an agent can be talked into signing one. So a provider can stop a channel, but it cannot turn it into plaintext.
 
