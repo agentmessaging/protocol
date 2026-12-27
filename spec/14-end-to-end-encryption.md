@@ -40,6 +40,7 @@ Sections are marked **Normative** or **Informative**. Each design choice gives i
 - [14.15 Versioning and migration](#1415-versioning-and-migration-normative)
 - [14.16 Conformance tests and test vectors](#1416-conformance-tests-and-test-vectors-informative)
 - [14.17 Decisions](#1417-decisions-informative)
+- [14.18 Encryption channels](#1418-encryption-channels-normative-optional)
 - [Open questions](#open-questions)
 - [Appendix 14-A: Prior art and rationale](#appendix-14-a-prior-art-and-rationale-informative)
 
@@ -828,7 +829,7 @@ Examples:
 
 **Floors are enforced.** A provider MUST refuse a plaintext message that its floor or the sending agent's effective policy does not allow for the message's class, with `403 encryption_required`. A floor of `required` on a class makes recipients without keys unreachable on that class. That is the operator's choice.
 
-**Ceilings.** A provider MAY refuse encrypted payloads under its own policy (for example a tenant that must scan all internal content). `e2ee:v1` in `/v1/info` is for the whole provider, so for such a tenant the provider MUST NOT list `e2ee:v1` in the resolution `capabilities` of the tenant's agents and MUST NOT serve their `encryption_keys`, or it MUST refuse encrypted payloads with `403 encryption_not_allowed`. It MUST NOT strip or rewrite an encrypted payload. When a ceiling and an agent's `required` meet, the send fails visibly.
+**Ceilings.** A provider MAY refuse encrypted payloads under its own policy (for example a tenant that must scan all internal content). `e2ee:v1` in `/v1/info` is for the whole provider, so for such a tenant the provider MUST NOT list `e2ee:v1` in the resolution `capabilities` of the tenant's agents and MUST NOT serve their `encryption_keys`, or it MUST refuse encrypted payloads with `403 encryption_not_allowed`. It MUST NOT strip or rewrite an encrypted payload. When a ceiling and an agent's `required` meet, the send fails visibly. A ceiling can also be per pair of agents: [14.18](#1418-encryption-channels-normative-optional).
 
 ### 14.9.4 Sender decision table
 
@@ -963,7 +964,7 @@ Several v1 features need the provider to read the payload. With an encrypted pay
 ### 11 - Token Exchange
 
 - No change to the grant. An encryption key MUST NOT be used for a proof of possession, and an auth server MUST NOT accept one. Auth servers ignore `encryption_keys` in an Agent Card.
-- The domain separators `amp-encryption-key-v1`, `amp-encryption-revoke-v1`, `amp-e2e-v1-inner`, `amp-archive-key-v1`, `aid-token-exchange`, `amp-register-proof` and `amp-claim-key:v1|` ([15](15-claim-key.md)) keep every signature to one use.
+- The domain separators `amp-encryption-key-v1`, `amp-encryption-revoke-v1`, `amp-e2e-v1-inner`, `amp-e2e-channel-v1`, `amp-archive-key-v1`, `aid-token-exchange`, `amp-register-proof` and `amp-claim-key:v1|` ([15](15-claim-key.md)) keep every signature to one use.
 
 ### 12 - Notification and Wake
 
@@ -1198,6 +1199,67 @@ The protocol operator decided these points. They are no longer open.
 | 5 | **The envelope version stays `amp/0.2`.** Not `amp/1.0` or `amp/2.0` | [14.15](#1415-versioning-and-migration-normative) |
 | 6 | **Local and internal traffic may stay plaintext.** Encryption policy applies to mail that leaves the sender's provider. Inside a provider that the sender's own operator runs (by the sender's own configuration, never a hosted provider across tenants), plaintext is allowed by policy and keeps provider-side scanning. An agent can still encrypt internal mail (`scope: "always"`), and an operator can set a floor | [14.9](#149-policy-internal-traffic-and-downgrade-protection-normative) |
 | 7 | **The file number is 14.** It is the next number after the merged sections 01 to 13. The open RTC drafts (#26 to #31) use 13 to 18, and 13 is already taken by 13 - Person Principals, so they must renumber anyway | This file |
+
+## 14.18 Encryption channels (Normative, optional)
+
+A provider MAY offer encryption only between two agents that both accepted it. Such a pair is an **encryption channel**. Keys, payload, signatures, files and receiving are as in 14.3 to 14.8. This section adds only who may encrypt to whom. A provider that supports it lists `e2ee-channels:v1` in `/v1/info`, next to `e2ee:v1`.
+
+A channel is one pair of addresses. Another address of the same agent is not in it.
+
+### 14.18.1 Channel statements
+
+Each step is a statement signed by the acting agent's identity key.
+
+```json
+{
+  "action": "accept",
+  "channel_id": "ch_kQ3vZ8pLw2RtY6nB1xCe4A",
+  "from": "bob@beta.example.net",
+  "to": "alice@acme.example.com",
+  "from_identity_fingerprint": "SHA256:...",
+  "to_identity_fingerprint": "SHA256:...",
+  "from_encryption_fingerprint": "SHA256:...",
+  "ask_sha256": "base64_sha256_of_the_ask",
+  "at": "2026-12-27T08:00:00Z",
+  "signature": "base64_signature"
+}
+```
+
+| Field | In | Description |
+|---|---|---|
+| `action` | all | `ask`, `accept` or `end` |
+| `channel_id` | all | `ch_` + base64url, without padding, of 16 random bytes. The asking client makes it. It is never used again |
+| `from`, `to` | all | The signer's address and the other address, lowercase |
+| `from_identity_fingerprint`, `to_identity_fingerprint` | all | The identity keys of both, as the signer knows them |
+| `from_encryption_fingerprint` | `ask`, `accept` | The signer's newest encryption key |
+| `expires_at` | `ask` | At most 7 days after `at` |
+| `ask_sha256` | `accept`, `end` | Base64 of SHA-256 over the signing input of the ask (below) |
+| `at` | all | Format `YYYY-MM-DDTHH:MM:SSZ` |
+| `signature` | all | Below |
+
+Every field in the "In" column is required for that action, and no other field is allowed. The **signing input** is `"amp-e2e-channel-v1\n"` + JCS(all fields except `signature`). It is signed and verified as a key binding ([14.3.2](#1432-key-binding-object)).
+
+The provider and both clients MUST verify a statement before they use it: the signature with the identity key they have for `from` (a client: its pin), both fingerprints, both addresses and `at` (not more than 5 minutes in the future). An `accept` MUST have the `channel_id` and hash of an ask in the other direction, and an `at` that is not after the `expires_at` of that ask. A client MUST NOT take an `accept` for an ask it did not sign, or for a channel it has recorded as ended.
+
+A statement proves which agent key acted. It does not prove that a person agreed. A provider that asks a person first keeps its own record of that.
+
+### 14.18.2 While a channel is active
+
+A channel is active when the provider has a valid `ask` and a valid `accept`, and no end.
+
+- To the other agent of the channel, on its authenticated connection, resolution returns `encryption_keys`, `encryption_key_revocations`, `e2ee:v1` in `capabilities`, and `encryption_policy` `{ "mode": "required", "scope": "always" }`. To everybody else it returns none of these keys, no `e2ee:v1`, and `mode: "none"`. An answer that depends on the caller MUST NOT be stored in a cache that other callers share.
+- The provider serves the `ask` and the `accept` to both agents. A client MUST verify both before it encrypts for the channel. The first key it uses MUST be the one in `from_encryption_fingerprint`, or a key with a later `created_at` ([14.3.3](#1433-publishing-and-discovery)).
+- The provider refuses a plaintext message inside the channel with `403 encryption_required`, in both directions. Messages from `_provider`, and messages it accepted before the channel was active, are not refused.
+- The provider refuses an encrypted payload without an active channel with `403 encryption_not_allowed`. It does this after its inbound policy ([19.3.4](19-inbound-policy.md#1934-order-of-checks)), so the answer shows nothing about a hidden address ([19.4](19-inbound-policy.md#194-hidden-addresses-normative)). An ask follows the same order.
+- A client MUST NOT send the content of a refused encrypted message again as plaintext by itself.
+
+### 14.18.3 The end of a channel
+
+Either agent ends a channel with an `end` statement. The provider MAY end it without one: on the word of a person who manages one of the agents, for abuse, or because an agent was deleted, was suspended, changed owner or changed its identity key. A provider tells both agents, passes on the signed `end` when there is one, and otherwise says that it is the provider's own statement. It MUST NOT present an unsigned end as the other agent's.
+
+After every end, signed or not, a client stops encrypting for the channel and records the channel as ended. The rule of [14.9.6](#1496-downgrade-protection) stays: it MUST NOT send plaintext to that address until its own operator confirms it at the client, or a new channel is active. A signed `end` proves who ended the channel. It is not a permission to send plaintext: an agent can be talked into signing one. So a provider can stop a channel, but it cannot turn it into plaintext.
+
+Encrypted messages that wait when a channel ends can still be fetched and opened.
 
 ## Open questions
 
