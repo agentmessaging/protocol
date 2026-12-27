@@ -2557,6 +2557,7 @@
       "revocations": [
         {
           "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "revoked_at": "2026-12-11T00:00:00Z",
           "superseded_by": "SHA256:newerAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         }
       ],
@@ -2584,7 +2585,8 @@
       ],
       "revocations": [
         {
-          "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "revoked_at": "2026-12-11T00:00:00Z"
         }
       ],
       "pin": {
@@ -2600,7 +2602,7 @@
     },
     {
       "id": "e2e-keysel-007",
-      "description": "Signed key revocation names a superseded_by key that resolution does not serve",
+      "description": "Signed key revocation names a superseded_by key that resolution does not serve, and no served key was made after the revocation",
       "served": [
         {
           "fingerprint": "SHA256:oldAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -2616,6 +2618,7 @@
       "revocations": [
         {
           "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "revoked_at": "2026-12-11T00:00:00Z",
           "superseded_by": "SHA256:missingAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         }
       ],
@@ -2717,6 +2720,7 @@
       "revocations": [
         {
           "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "revoked_at": "2026-12-11T00:00:00Z",
           "superseded_by": "SHA256:oldAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         }
       ],
@@ -2729,6 +2733,69 @@
       "now": "2026-12-13T10:00:00Z",
       "expected": {
         "action": "pin_conflict"
+      }
+    },
+    {
+      "id": "e2e-keysel-013",
+      "description": "Replaced twice: the superseded_by key was revoked too, and a key made after the first revocation is served",
+      "served": [
+        {
+          "fingerprint": "SHA256:newestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "created_at": "2026-12-12T00:00:00Z",
+          "expires_at": "2027-06-01T00:00:00Z"
+        }
+      ],
+      "revocations": [
+        {
+          "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "revoked_at": "2026-12-10T00:00:00Z",
+          "superseded_by": "SHA256:newerAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        },
+        {
+          "fingerprint": "SHA256:newerAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "revoked_at": "2026-12-12T00:00:00Z",
+          "superseded_by": "SHA256:newestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ],
+      "pin": {
+        "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "created_at": "2026-12-01T00:00:00Z",
+        "expires_at": "2027-06-01T00:00:00Z",
+        "pinned_at": "2026-12-02T00:00:00Z"
+      },
+      "now": "2026-12-13T10:00:00Z",
+      "expected": {
+        "action": "use",
+        "fingerprint": "SHA256:newestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      }
+    },
+    {
+      "id": "e2e-keysel-014",
+      "description": "The superseded_by key expired and is not served; a key made after the revocation is",
+      "served": [
+        {
+          "fingerprint": "SHA256:newestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "created_at": "2026-12-12T00:00:00Z",
+          "expires_at": "2027-06-01T00:00:00Z"
+        }
+      ],
+      "revocations": [
+        {
+          "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "revoked_at": "2026-12-10T00:00:00Z",
+          "superseded_by": "SHA256:newerAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ],
+      "pin": {
+        "fingerprint": "SHA256:newAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "created_at": "2026-12-01T00:00:00Z",
+        "expires_at": "2027-06-01T00:00:00Z",
+        "pinned_at": "2026-12-02T00:00:00Z"
+      },
+      "now": "2026-12-13T10:00:00Z",
+      "expected": {
+        "action": "use",
+        "fingerprint": "SHA256:newestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
       }
     },
     {

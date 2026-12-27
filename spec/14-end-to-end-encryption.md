@@ -230,7 +230,7 @@ If resolution no longer lists that key, or a provider reports it revoked, withou
 
 **After a revocation.** When a signed key revocation ends the newest key:
 
-- If the revocation names `superseded_by`, the sender moves only to that key, and only if its `created_at` is later than the revoked key's. If resolution does not serve it (with a valid binding), or it is older, the address is a pin conflict. The sender does not take another served key instead.
+- If the revocation names `superseded_by`, the sender moves only to that key, and only if its `created_at` is later than the revoked key's. If resolution does not serve it (with a valid binding), or it is older, the sender moves to the newest served key whose `created_at` is not before the `revoked_at` of the revocation. This covers a replacement that was itself replaced or that expired. A key from before the revocation is not taken instead. If there is none, the address is a pin conflict.
 - If it names none, the sender moves to the newest served key whose `created_at` is later than the revoked key's `created_at`. If there is none, the address is a pin conflict.
 
 The sender MUST NOT move to a key with an earlier `created_at`. A fresh Agent Card is the only signed way to name an older key again.
@@ -873,7 +873,7 @@ An active attacker (a provider on the path, or anyone who can change resolution)
 4. **Providers enforce known policy.** The recipient's provider refuses plaintext that the recipient's effective policy forbids. The sender's provider refuses plaintext that its floor or the sender's effective policy forbids, and refuses an `internal_only` message that would leave its boundary.
 5. **Suite downgrade.** The suite is named in the signed binding and in the outer-signed payload, and is bound into the key schedule by HPKE. A sender MUST use the strongest suite that both it and the recipient's newest binding support.
 6. **Version downgrade.** `envelope.version` is not signed in v1. Changing it does not help an attacker: the outer signature fixes `payload.type: "encrypted"`, and a recipient MUST reject an `encrypted` payload under `amp/0.1`.
-7. **Key rollback.** A sender never goes back from the newest key it has used for an address to a key with an earlier `created_at`, unless a fresh Agent Card names it ([14.3.3](#1433-publishing-and-discovery)). A signed key revocation moves the sender only to the `superseded_by` key or to a newer key; if none is served, the address is a pin conflict. A provider that holds a leaked older key so cannot bring it back by dropping the newest key or by listing it on the unsigned revocation list.
+7. **Key rollback.** A sender never goes back from the newest key it has used for an address to a key with an earlier `created_at`, unless a fresh Agent Card names it ([14.3.3](#1433-publishing-and-discovery)). A signed key revocation moves the sender only as [14.3.3](#1433-publishing-and-discovery) says, never to an older key; if none is served, the address is a pin conflict. A provider that holds a leaked older key so cannot bring it back by dropping the newest key or by listing it on the unsigned revocation list.
 
 ### 14.9.7 Refusal codes
 
@@ -1175,7 +1175,8 @@ Candidate vectors are in [`tests/e2e-candidate-vectors.json`](../tests/e2e-candi
 | Newest key dropped from resolution, or on the provider revocation list, with no signed key revocation or new Agent Card | sender stops (pin conflict; no fallback to the older key) |
 | Signed key revocation of the newest key with `superseded_by` | sender uses the new key |
 | Signed key revocation of the newest key; resolution serves only an older key | sender stops (pin conflict) |
-| Signed key revocation names a `superseded_by` key that resolution does not serve | sender stops (pin conflict) |
+| Signed key revocation names a `superseded_by` key that resolution does not serve, and no served key was made after the revocation | sender stops (pin conflict) |
+| The `superseded_by` key was replaced again or expired, and a key made after the first revocation is served | sender uses that key |
 | Signed key revocation names an older key as `superseded_by` | sender stops (pin conflict) |
 | Agent Card with `issued_at` before the pin or before the newest key's `created_at` | card ignored |
 | Key revocation signed by another identity key | revocation ignored |
