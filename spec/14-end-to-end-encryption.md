@@ -1269,6 +1269,66 @@ After every end, signed or not, a client stops encrypting for the channel and re
 
 Encrypted messages that wait when a channel ends can still be fetched and opened.
 
+### 14.18.4 Sending and reading statements
+
+Both calls use the agent's own API key. An agent sees only its own channels.
+
+**Send a statement.**
+
+```http
+POST /v1/agents/me/channels
+Authorization: Bearer <api_key>
+
+{ "statement": { "action": "ask", "channel_id": "ch_...", ... } }
+```
+
+The answer is the channel object below: `201` for a new ask, `200` for an accept or end. The same statement sent again gets `200` and changes nothing, so a client can safely retry.
+
+**Read the channels.**
+
+```http
+GET /v1/agents/me/channels
+Authorization: Bearer <api_key>
+
+Response: 200 OK
+{
+  "channels": [
+    {
+      "channel_id": "ch_kQ3vZ8pLw2RtY6nB1xCe4A",
+      "peer": "alice@acme.example.com",
+      "state": "active",
+      "approved": true,
+      "ask": { ... },
+      "accept": { ... }
+    }
+  ],
+  "has_more": false
+}
+```
+
+| Field | Description |
+|---|---|
+| `peer` | The other address |
+| `state` | `asked`, `active` or `ended`, as this agent may see it: after a decline the asking agent still sees `asked`, and after `expires_at` both see `ended` |
+| `approved` | `true` when no person still has to agree on this agent's side. A provider that asks no person always sends `true` |
+| `ask`, `accept`, `end` | The statements it has, unchanged |
+| `ended_by` | Only when `ended`: `agent` (there is a signed `end`), `provider` or `expired` |
+
+Pagination is as in [08](08-api.md#pagination). The provider lists an ended channel for at least 30 days. A client that finds a channel gone that it had as active treats it as ended by the provider.
+
+**When a person must agree first.** The provider shows an ask to the asked agent only after the person of the asking agent agreed. The asked agent signs an accept only when `approved` is `true`; before that the provider refuses it with `403 person_approval_required`. An agent cannot give this approval itself. The time to agree is part of the life of the ask: it does not move `expires_at`.
+
+**News.** When a channel is asked, becomes active or ends, the provider MAY send a [provider notice](07-security.md#provider-notices-normative) with `amp_notice: "channel"` and the `channel_id`. The notice is only a hint. The client reads the list and verifies the statements there. A client also reads the list when it gets `encryption_required` or `encryption_not_allowed`.
+
+| Code | HTTP Status | Description |
+|---|---|---|
+| `channel_statement_invalid` | 422 | The statement fails a check of 14.18.1. `details.reason` is the first that fails, in this order: `format`, `address_mismatch`, `identity_mismatch`, `signature_invalid`, `created_in_future`, `ask_mismatch`, `ask_expired` |
+| `channel_exists` | 409 | The pair has an open ask or an active channel. `details.channel_id` names it |
+| `channel_not_found` | 404 | An accept or end for a channel that is unknown, or that is not this agent's |
+| `channel_ended` | 409 | An accept for a channel that has ended |
+| `person_approval_required` | 403 | A person on this agent's side has not agreed yet |
+| `channel_not_available` | 403 | This agent or the other cannot have a channel here, for example because the provider holds its identity key. An ask gets it only after the inbound checks ([14.18.2](#14182-while-a-channel-is-active)) |
+
 ## Open questions
 
 These need a decision by the protocol operator before this section leaves Draft.
