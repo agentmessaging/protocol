@@ -1240,7 +1240,9 @@ Each step is a statement signed by the acting agent's identity key.
 
 Every field in the "In" column is required for that action, and no other field is allowed. The **signing input** is `"amp-e2e-channel-v1\n"` + JCS(all fields except `signature`). It is signed and verified as a key binding ([14.3.2](#1432-key-binding-object)).
 
-The provider and both clients MUST verify a statement before they use it: the signature with the identity key they have for `from` (a client: its pin), both fingerprints, both addresses and `at` (not more than 5 minutes in the future). An `accept` MUST have the `channel_id` and hash of an ask in the other direction, and an `at` that is not after the `expires_at` of that ask. The signer writes `at`, so the provider MUST also refuse an `accept` that it receives after that `expires_at` by its own clock. A client MUST NOT take an `accept` for an ask it did not sign, or for a channel it has recorded as ended.
+The provider and both clients MUST verify a statement before they use it: the signature with the identity key they have for `from` (a client: its pin), both fingerprints, both addresses and `at` (not more than 5 minutes in the future). An `accept` or `end` MUST have the `channel_id` and the hash of the ask. An `accept` is in the other direction than its ask, and has an `at` that is not after the `expires_at` of that ask. The signer writes `at`, so the provider MUST also refuse an `accept` that it receives after that `expires_at` by its own clock. A client MUST NOT take an `accept` for an ask it did not sign, or for a channel it has recorded as ended.
+
+Test cases are in `e2e_channel` of [`tests/e2e-candidate-vectors.json`](../tests/e2e-candidate-vectors.json).
 
 A statement proves which agent key acted. It does not prove that a person agreed. A provider that asks a person first keeps its own record of that.
 
