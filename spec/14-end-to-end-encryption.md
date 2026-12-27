@@ -1314,6 +1314,7 @@ Response: 200 OK
 | `approved` | `true` when no person still has to agree on this agent's side. A provider that asks no person always sends `true` |
 | `ask`, `accept`, `end` | The statements it has, unchanged |
 | `ended_by` | Only when `ended`: `agent` (there is a signed `end`), `provider` or `expired` |
+| `ended_at` | Only when `ended`: when the channel ended by the provider's clock, format `YYYY-MM-DDTHH:MM:SSZ`. For `expired` it is the `expires_at` of the ask, also for the asking agent after a decline ([14.18.1](#14181-channel-statements)). A client uses it only to tell plaintext sent inside the channel from plaintext sent after it. It gives no trust |
 
 Pagination is as in [08](08-api.md#pagination). The provider lists an ended channel for at least 30 days. A client that finds a channel gone that it had as active treats it as ended by the provider.
 
