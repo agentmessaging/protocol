@@ -1316,7 +1316,7 @@ Response: 200 OK
 
 Pagination is as in [08](08-api.md#pagination). The provider lists an ended channel for at least 30 days. A client that finds a channel gone that it had as active treats it as ended by the provider.
 
-**When a person must agree first.** The provider shows an ask to the asked agent only after the person of the asking agent agreed. The asked agent signs an accept only when `approved` is `true`; before that the provider refuses it with `403 person_approval_required`. An agent cannot give this approval itself. The time to agree is part of the life of the ask: it does not move `expires_at`.
+**When a person must agree first.** The provider shows an ask to the asked agent only after the person of the asking agent agreed. The asked agent signs an accept only when `approved` is `true`; before that the provider refuses it with `403 person_approval_required`. An agent cannot give this approval itself. An ask that the person of the asking agent has not approved yet does not count as an open ask for the other agent ([14.18.1](#14181-channel-statements)): the other agent can ask, and that ask then takes the pair. A `409 channel_exists` never names a channel that the caller cannot see. The time to agree is part of the life of the ask: it does not move `expires_at`.
 
 **News.** When a channel is asked, becomes active or ends, the provider MAY send a [provider notice](07-security.md#provider-notices-normative) with `amp_notice: "channel"` and the `channel_id`. The notice is only a hint. The client reads the list and verifies the statements there. A client also reads the list when it gets `encryption_required` or `encryption_not_allowed`.
 
