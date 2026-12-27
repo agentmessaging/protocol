@@ -3626,6 +3626,52 @@
         "now": "2026-12-14T00:00:00Z",
         "expected": "invalid",
         "reason": "ask_mismatch"
+      },
+      {
+        "id": "e2e-channel-026",
+        "description": "from and to are the same address",
+        "statement": {
+          "action": "ask",
+          "channel_id": "ch_KkHTk7xCxg7-us-9LlCZPg",
+          "from": "alice@acme.example.com",
+          "to": "alice@acme.example.com",
+          "from_identity_fingerprint": "SHA256:If4x36FUomFia/hUBG/SJxt77UtqvkWqWId+9H+XIbk=",
+          "to_identity_fingerprint": "SHA256:OfcT0KZEJT8EUpQhufUbmwiXnQgpWVnE85kO5hf1E58=",
+          "from_encryption_fingerprint": "SHA256:MAyclgO5Kks57TlYv5JAEUgE20/TcwEsDKR0MtY0Ja4=",
+          "expires_at": "2026-12-20T10:00:00Z",
+          "at": "2026-12-13T10:00:00Z",
+          "signature": "5NcOba4iAfp1QhfHS4HRaun272PzZu3G0p6SjnQ4Poife8k8E1n1br8Y4NmBJ+yuWcps3dNcL4BmIJCNQJEXDw=="
+        },
+        "from": "alice@acme.example.com",
+        "to": "bob@beta.example.net",
+        "from_identity_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "to_identity_fingerprint": "SHA256:OfcT0KZEJT8EUpQhufUbmwiXnQgpWVnE85kO5hf1E58=",
+        "now": "2026-12-14T00:00:00Z",
+        "expected": "invalid",
+        "reason": "format"
+      },
+      {
+        "id": "e2e-channel-027",
+        "description": "to is not a valid address",
+        "statement": {
+          "action": "ask",
+          "channel_id": "ch_KkHTk7xCxg7-us-9LlCZPg",
+          "from": "alice@acme.example.com",
+          "to": "bob",
+          "from_identity_fingerprint": "SHA256:If4x36FUomFia/hUBG/SJxt77UtqvkWqWId+9H+XIbk=",
+          "to_identity_fingerprint": "SHA256:OfcT0KZEJT8EUpQhufUbmwiXnQgpWVnE85kO5hf1E58=",
+          "from_encryption_fingerprint": "SHA256:MAyclgO5Kks57TlYv5JAEUgE20/TcwEsDKR0MtY0Ja4=",
+          "expires_at": "2026-12-20T10:00:00Z",
+          "at": "2026-12-13T10:00:00Z",
+          "signature": "uvnTkI/XgH1SLMvuYzamOh5Ynna11lUHcC1ToauDFCe6oU13eNVxC+qdOKJhA+pN9qupFAmC9HDYFvXG22REDw=="
+        },
+        "from": "alice@acme.example.com",
+        "to": "bob@beta.example.net",
+        "from_identity_public_key_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "to_identity_fingerprint": "SHA256:OfcT0KZEJT8EUpQhufUbmwiXnQgpWVnE85kO5hf1E58=",
+        "now": "2026-12-14T00:00:00Z",
+        "expected": "invalid",
+        "reason": "format"
       }
     ]
   }

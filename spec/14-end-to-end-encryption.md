@@ -1230,7 +1230,7 @@ Each step is a statement signed by the acting agent's identity key.
 |---|---|---|
 | `action` | all | `ask`, `accept` or `end` |
 | `channel_id` | all | `ch_` + base64url, without padding, of 16 random bytes. The asking client makes it. It is never used again |
-| `from`, `to` | all | The signer's address and the other address, lowercase |
+| `from`, `to` | all | The signer's address and the other address: two different, valid addresses ([02](02-identity.md)), lowercase |
 | `from_identity_fingerprint`, `to_identity_fingerprint` | all | The identity keys of both, as the signer knows them |
 | `from_encryption_fingerprint` | `ask`, `accept` | The signer's newest encryption key |
 | `expires_at` | `ask` | At most 7 days after `at` |
