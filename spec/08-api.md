@@ -1368,7 +1368,7 @@ A first frame whose `type` the server does not support (for example `notify.auth
 | `key_conflict` | 409 | Known address has a different public key than the pinned one ([07](07-security.md#pins-and-caches-normative)) |
 | `key_revoked` | 403 | Message signed with a revoked public key |
 | `duplicate_idempotency_key` | 409 | Idempotency key was already used with a different request |
-| `agent_suspended` | 403 | The agent is suspended by the provider: its own calls (sending included), except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature |
+| `agent_suspended` | 403 | The agent is suspended by the provider: its own calls (sending included), except those [22.2.1](22-agent-lifecycle.md#2221-agent-states) allows; on claim key only after a valid signature. Also a delete, by anyone who may delete the agent, during an [operator hold](22-agent-lifecycle.md#operator-hold) |
 | `recipient_suspended` | 403 | The recipient is suspended by the provider; on route, WebSocket, mesh and federation deliver alike. A paused or expired recipient, or one in a turned-off workspace, is not refused: the message is queued ([22.5.4](22-agent-lifecycle.md#2254-mail-while-an-agent-is-not-active)) |
 | `tenant_off` | 403 | The workspace is turned off: writes in it, and its agents' own calls, are refused except those [22.2.2](22-agent-lifecycle.md#2222-workspace-states) allows (an agent's own delete, key rotation and API-key revocation are allowed). Not a refusal of mail to its agents, which is queued |
 | `recipient_not_allowed` | 403 | Sender's communication policy does not allow messaging this recipient |
