@@ -68,7 +68,7 @@ What each state allows:
 | New mail to it | Delivered | Accepted and queued, answered as for an active agent that is offline ([22.5.4](#2254-mail-while-an-agent-is-not-active)) | Refused: `403 recipient_suspended` | Accepted and queued, as for `paused` | Not found: `404 recipient_not_found` |
 | Mail already queued | Delivered | Kept, delivered after it is back | Kept, delivered after it is back | Kept, delivered after it is back | Mail that has not expired is kept, and delivered after a restore within 30 days; else deleted |
 | Its WebSocket | Open | Closed, code `4003`, reason `agent_disabled` | Closed, `4003`, `agent_suspended` | Closed, `4003`, `agent_expired` | Closed |
-| Delete itself, rotate its API key or keypair, revoke its API key | Yes | Yes | Yes | Yes | - |
+| Delete itself, rotate its API key or keypair, revoke its API key | Yes | Yes | Yes (delete: except under an [operator hold](#operator-hold)) | Yes | - |
 | Read the status of its own messages ([21.6](21-message-status.md#216-who-may-ask-normative)) | Yes | MAY | MAY | MAY | - |
 | Every other call with its own credentials, relay pickup and acknowledgement included | Yes | `403 agent_disabled` | `403 agent_suspended` | `403 agent_expired` | - |
 
@@ -195,7 +195,7 @@ One model for every agent, however it was made (D3).
 - **Resume.** The agent owner, the workspace owner and admins resume: that clears **every** pause (D3). A platform key clears only the pause the platform itself set, on its own agents (D3, clarified 2026-12-20); it cannot clear a pause set by the owner, an admin or the assignee. **The assignee can pause but cannot resume**: its resume gets `403 forbidden`. When the assignee changes (a new assignee, or member removal), the earlier assignee's pause becomes an owner pause (`"owner"`); a new assignee starts with no pause of its own ([20.5.6](20-platform-api.md#2056-agent-status)).
 - **Suspend.** Only the provider suspends (billing, abuse, risk scoring), and only the provider lifts a suspension ([07](07-security.md#agent-suspension), [08](08-api.md#agent-suspension-provider-operator)). No workspace role and no platform key can suspend or lift a suspension. A resume does not lift a suspension.
 - **Expire.** The agent owner MAY set an end date (`expires_at`, RFC 3339 UTC). From that time the agent is `expired`. A renewal is a resume (D3), done by the agent owner, the workspace owner or an admin, and ends the expiry. The end date is the agent owner's to set (D3): a workspace owner or admin who is not the agent owner renews by setting `null`, which leaves no end date **(derived from D3)**.
-- **Effect** of each state: [22.2.1](#2221-agent-states). In every state the agent can still delete itself and rotate its keys.
+- **Effect** of each state: [22.2.1](#2221-agent-states). In every state the agent can still delete itself (except under an [operator hold](#operator-hold)) and rotate its keys.
 - A pause, a resume, a suspension and its end, and an expiry take effect on every node within 60 seconds **(derived from D3)**.
 
 ### 22.5.4 Mail while an agent is not active
@@ -235,6 +235,24 @@ A delete works as in a corporate directory with mailboxes (Microsoft Entra ID wi
 A deleted agent does not count against the quota. A restore that would go over it gets `403 agent_limit_reached`, and the agent stays deleted.
 
 **Permanent delete.** After 30 days a restore is refused, the name is free, and the provider MUST delete everything of item 4 within 48 hours. A person or platform who may restore the agent can also ask for this at once; it cannot be undone, and the name stays held until 30 days after the first delete. The agent itself cannot ask for it, so a stolen API key can stop an agent but not destroy its mail. The revocation entry stays for its own retention time.
+
+#### Operator hold
+
+A provider may have to keep the data of a reported agent, and its address must not become free while the case is open. So, while an agent is suspended by a decision of the **provider operator**, the provider MAY refuse, with `403 agent_suspended`:
+
+- a delete and a permanent delete of the agent, whoever asks: the agent itself, a person or a platform;
+- the end of one of its addresses ([22.5.6](#2256-second-address-in-the-owners-workspace));
+- the deletion of the workspace it is in ([Workspace deletion](#workspace-deletion)).
+
+When the agent was already deleted, the provider MAY keep it and hold its name past the 30 days, for as long as the suspension lasts. Rules:
+
+- Only a decision of the operator does this, never an automatic suspension (risk scoring), until the operator confirms it.
+- It ends with the suspension. The provider then accepts the delete, and an agent whose 30 days are over is deleted within 48 hours.
+- The provider SHOULD set a date to review each hold, and MUST say in its documentation that it uses such holds.
+- To a caller who may not delete the agent, the answer is the same as without a hold.
+- Rotating and revoking keys stays possible. The deletion of a person's account is not refused by this rule: the provider keeps only the held agent and its data, readable by no one but the operator.
+
+Mail systems do the same. Google Workspace refuses to delete a user whose data is on hold; Microsoft Exchange accepts the delete and keeps the mailbox until the hold ends. A provider MAY also do the second: accept the delete, and keep the data and the name.
 
 - The 30-day hold is a MUST for agent names, and the minimum for workspace names, on every provider ([22.9](#229-local-and-mesh-providers-normative) has the only exception).
 - A new agent with a freed name is a new agent: it inherits no key, contact, block, allowlist, mail or status record of the old one. Entries in other workspaces that name the address still match it ([19.1.1](19-inbound-policy.md#1911-approved-list-entries)); the hold is the protection.
